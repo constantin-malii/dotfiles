@@ -22,7 +22,7 @@ DOOR = "cover.msg100_7982_garage_door"
 SCRIPTS = ["garage_notify", "garage_close_checked", "garage_status"]
 AUTOMATIONS = ["garage_left_open", "garage_bedtime_check", "garage_opened_while_away",
                "garage_notification_action", "garage_closed_cleanup", "garage_status_lost",
-               "garage_opened_notify", "garage_event_log"]
+               "garage_opened_notify", "garage_event_log", "garage_closed_notify"]
 LEGACY_NOTIFY = set(["notify.mobile_app_sm_s948w_costea", "notify.mobile_app_sm_s948w_vio"])
 ALERT_STATES = ["open", "opening", "closing"]
 BUTTON_IDS = set(["GARAGE_CLOSE", "GARAGE_SNOOZE_1H", "GARAGE_SNOOZE_3H"])
@@ -599,7 +599,9 @@ class OpenedNotifyTest(unittest.TestCase):
         msg = actions_in(self.a)[0]["data"]["message"]
         # 'opening' first = the Meross (app/HA) commanded it; a direct jump to 'open' = something else.
         self.assertIn("trigger.to_state.state == 'opening'", msg)
-        self.assertIn("NOT by the Meross or HA", msg)
+        self.assertIn("with no Meross 'opening' first", msg)
+        self.assertIn("outside keypad", msg)
+        self.assertNotIn("adapter on its own", msg, "the adapter IS the Meross's radio")
         self.assertIn("trigger.to_state.context.user_id", msg)
 
 
@@ -622,8 +624,51 @@ class EventLogTest(unittest.TestCase):
 
     def test_classifies_every_transition_shape(self):
         msg = actions_in(self.a)[0]["data"]["message"]
-        for phrase in ("a Meross command", "NOT the Meross or HA", "Meross command FAILED", "obstruction flag"):
+        for phrase in ("a Meross command", "NOT via a Meross command", "Meross command FAILED", "obstruction flag"):
             self.assertIn(phrase, msg)
+
+    def test_records_who_was_home_and_how_long_the_door_had_been_still(self):
+        # Operator request 2026-10-10: a cause line must answer "was anyone home?" and "how long had it been
+        # closed/open?" on its own, without cross-reading the person history.
+        msg = actions_in(self.a)[0]["data"]["message"]
+        self.assertIn("states('person.costea')", msg)
+        self.assertIn("states('person.vio')", msg)
+        # last_updated, not last_changed: an attribute-only change leaves last_changed alone, so it would read 0s.
+        self.assertIn("trigger.to_state.last_updated - trigger.from_state.last_changed", msg)
+        self.assertNotIn("adapter on its own", msg, "the adapter IS the Meross's radio")
+
+    def test_names_the_outside_keypad_as_a_non_meross_cause(self):
+        # 2026-10-08 19:00 a neighbour closed the door from the outside keypad.
+        self.assertIn("outside keypad", actions_in(self.a)[0]["data"]["message"])
+
+
+@unittest.skipUnless(os.path.isdir(HA), "ha/ tree not present")
+class ClosedNotifyTest(unittest.TestCase):
+    """A close that did not come from the Meross is reported as it happens (operator request 2026-10-10,
+    after the door closed unannounced on 2026-10-08 19:00)."""
+
+    def setUp(self):
+        self.a = auto("garage_closed_notify")
+
+    def test_fires_only_on_a_direct_open_to_closed(self):
+        # A Meross close passes through 'closing', so from 'open' straight to 'closed' excludes it.
+        self.assertEqual(self.a["triggers"], [{"entity_id": DOOR, "from": "open", "to": "closed",
+                                               "trigger": "state"}])
+        self.assertNotIn("conditions", self.a)
+        self.assertEqual(self.a["mode"], "queued")
+
+    def test_only_notifies_with_no_buttons_on_its_own_tag(self):
+        acts = actions_in(self.a)
+        self.assertEqual([d["action"] for d in acts], ["script.garage_notify"])
+        # Its own tag, so it does not replace the 'opened' notification on the phone.
+        self.assertEqual(acts[0]["data"].get("tag"), "garage_event_closed")
+        self.assertNotIn("buttons", acts[0]["data"])
+
+    def test_message_says_not_the_meross(self):
+        msg = actions_in(self.a)[0]["data"]["message"]
+        self.assertIn("with no Meross 'closing' first", msg)
+        self.assertIn("outside keypad", msg)
+        self.assertNotIn("adapter on its own", msg, "the adapter IS the Meross's radio")
 
 
 if __name__ == "__main__":

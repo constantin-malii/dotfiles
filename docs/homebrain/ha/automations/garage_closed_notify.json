@@ -1,0 +1,24 @@
+{
+  "actions": [
+    {
+      "action": "script.garage_notify",
+      "data": {
+        "message": "Garage door closed at {{ now().strftime('%H:%M:%S') }} — directly, with no Meross 'closing' first (wall button, outside keypad, a remote or a car).",
+        "tag": "garage_event_closed"
+      }
+    }
+  ],
+  "alias": "Garage closed notify",
+  "automation_id": "garage_closed_notify",
+  "description": "HA-08 (operator request 2026-10-10, after an unannounced close on 2026-10-08). Reports every direct open -> closed of the garage door: a Meross close passes through 'closing', so this shape means no Meross command was seen. Not caught: a close while the door is unavailable (open -> unavailable -> closed), or a manual close during a Meross 'closing' window. Own tag, so it does not replace the 'opened' notification. No buttons. Never moves the door.",
+  "id": "garage_closed_notify",
+  "mode": "queued",
+  "triggers": [
+    {
+      "entity_id": "cover.msg100_7982_garage_door",
+      "from": "open",
+      "to": "closed",
+      "trigger": "state"
+    }
+  ]
+}

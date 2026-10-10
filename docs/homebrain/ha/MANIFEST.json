@@ -31,6 +31,7 @@
     "1784200731",
     "garage_bedtime_check",
     "garage_closed_cleanup",
+    "garage_closed_notify",
     "garage_event_log",
     "garage_left_open",
     "garage_notification_action",
