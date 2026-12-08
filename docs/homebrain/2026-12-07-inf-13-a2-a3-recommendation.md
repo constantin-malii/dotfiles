@@ -3,13 +3,12 @@
 | Field | Value |
 |---|---|
 | **For** | `INF-13` approvals A2 and A3 (`2026-12-07-inf-13-media-disk-data-preservation.md` §7) |
-| **Status** | **Recommendation only. Not approved.** A2, A3, A5, A6 and A7 remain open |
-| **Evidence used** | Repo docs and the 2026-09-27 probe. The `INF-14` NAS findings are **not yet available**; the parts that depend on them are marked |
-| **Disk accessed** | No. Nothing here reads, mounts or touches the failing disk |
+| **Status** | A3: the owner accepted **offline imaging inside the Dell** as the preferred candidate on 2026-12-07, conditional on the execution plan; removal is the fallback. **A2 is not approved and no purchase is authorized.** A5, A6 and A7 remain open |
+| **Evidence used** | Repo docs; the 2026-09-27 probe; an owner-authorized read-only host check on 2026-12-07 (fstab, USB controllers, firmware info; the failing disk was not touched). The `INF-14` NAS findings are **not yet available** |
+| **Disk accessed** | No |
 
-> ⛔ This document authorizes nothing. It compares options so the owner can decide A2 and A3. The
-> execution plan (A5) turns the chosen option into exact steps, and it must meet `INF-13` §12, including
-> identifying the disk by serial number and persistent path (§12 item 11).
+> ⛔ This document authorizes nothing. The execution plan (`plans/2026-12-07-inf-13-disk-imaging-plan.md`)
+> turns the chosen option into exact steps.
 
 ---
 
@@ -17,79 +16,95 @@
 
 | Fact | Evidence |
 |---|---|
-| The disk is a **WDC WD2002FAEX**, partition `sda1`, ext3, formerly mounted at `/media/MediaServerData`, 94 % full | [Repo] `homebrain-architecture.md` §3 |
-| That model is a 3.5-inch SATA drive with a nominal 2 TB. The repo's "1.8 TB" is the binary figure. The exact byte count comes from device metadata in the plan | [Repo] model name; [Unverified] form factor and exact size |
-| A 3.5-inch drive needs 12 V, so any USB adapter for it must be a **separately powered** dock or adapter | [Unverified] general hardware knowledge |
-| The host is a Dell OptiPlex 9020 running the HAOS VM, `mass-resolver` and the ceiling-zone Squeezelite. It has one NIC, `eno1`, shared with the VM's LAN traffic | [Repo] `homebrain-architecture.md` §2–§5, INI-001 §4.1 |
-| Whether the 9020's rear ports are USB 3.0, and whether it boots from USB | [Unverified]. Affects imaging time and option O |
-| Whether `/etc/fstab` still lists `sda1`, and whether that entry has `nofail` | [Unverified]. If it is listed without `nofail`, a boot with the disk **removed** may stop at an emergency shell and leave HA down until someone fixes it at the console |
-| `sudo` on the host needs a password and a TTY, so privileged steps run by the owner interactively | [Repo] `ONBOARDING.md` §2 |
-| NAS free capacity, redundancy and disk health | **Unknown until `INF-14`** |
+| The disk is a **WDC WD2002FAEX** (nominal 2 TB, 3.5-inch SATA), partition `sda1`, ext3, formerly mounted at `/media/MediaServerData` | [Repo] `homebrain-architecture.md` §3; form factor [Unverified] |
+| **Exact size not yet read.** Drives of this nominal size commonly report 3,907,029,168 sectors = 2,000,398,934,016 bytes (1.82 TiB). The plan reads the real value from the kernel's device metadata before imaging. A 6 TB destination has ample margin either way | [Unverified] for this unit |
+| **`/etc/fstab` does not mount the disk.** Its line is commented out (`# /dev/sda1 /media/MediaServerData ext3 ...`); `/` and swap mount by UUID. So the host boots with the disk present or absent | [Host check] 2026-12-07 |
+| The host was last rebooted about 7 days before 2026-12-07 and came up normally with the disk present | [Host check] 2026-12-07 (`uptime`) |
+| **USB 3 is present:** Intel 8 Series xHCI controller with a 5000M (SuperSpeed) root hub, plus two EHCI (USB 2) controllers. Which physical ports are USB 3 is checked at the machine (usually the blue ones) | [Host check] 2026-12-07 (`lspci`, `lsusb -t`); port mapping [Unverified] |
+| Firmware: Dell BIOS **A05** (2013); the host boots in **legacy BIOS** mode; SMBIOS chassis type 15, consistent with the small-form-factor model | [Host check] 2026-12-07 |
+| **Booting from USB:** not verified. Dell's 9020 manual page could not be fetched. Confirmed at the start of the window from the F12 one-time boot menu or BIOS setup, without changing the permanent boot order | [Unverified] |
+| SystemRescue includes GNU ddrescue (1.30) and has both a BIOS (syslinux) and a UEFI (grub) boot path. Its documentation does not say whether it auto-mounts disks, so the plan does not rely on it | [Verified] system-rescue.org 2026-12-07; automount [Unverified] |
+| `sudo` on the installed host needs a password and TTY. This does not matter for option O, which does not boot the installed system | [Repo] `ONBOARDING.md` §2 |
 
 ## 2. A3 — access method
 
-Three options. The host is offline for some or all of each one except I, so every option needs the live
-gate (`INF-13` §7.1, option A selected, transfer pending approval).
-
-| | **O. Offline, in the Dell** (recommended) | **R. Removed, imaged on another machine** | **I. In place, host live** |
+| | **O. Offline, in the Dell** (preferred) | **R. Removed** (fallback) | **I. In place, host live** |
 |---|---|---|---|
-| **How** | Shut the Dell down, boot it from a Linux live USB stick, image the internal disk to an external drive on the Dell's USB | Shut the Dell down, take the disk out, connect it to a separate machine running a Linux live environment through a powered SATA dock, image to a local drive | Leave the host running; install an imaging tool on the host and image to the NAS or to a USB drive |
-| **Equipment** | Live USB stick with an imaging tool; external destination drive; monitor and keyboard for the Dell | Powered SATA-to-USB dock (or a free internal SATA port); a second machine that boots Linux live; destination drive; screwdriver | Destination drive or NAS share; no extra hardware |
-| **Disruption** | HA, voice, ceiling audio and live `HA-08` pieces are **offline for the whole imaging run**: hours for the readable areas, longer for bad areas. Can be split into sessions: the map file lets a run stop, the host boot normally in between, and the run resume later | Offline only while the disk is removed (minutes), **provided the host boots without it** (fstab, §1) | No planned outage. Sustained disk and network load on the live host for the whole run |
-| **Host changes** | None. The installed OS is not booted during imaging | None, if the host boots cleanly without the disk. Otherwise an fstab change first, which is a host change | Package install on an end-of-life OS, and possibly a NAS mount. Both are host changes |
-| **Interface and speed** | Direct internal SATA read. Destination speed depends on USB 3 vs 2 ([Unverified]) | Speed of the dock's USB link | Over `eno1` to the NAS (also carrying the VM), or USB |
-| **Risk to the data** | Lowest handling risk: the disk is not moved | The disk is handled and moved while failing. Shock can make a failing disk worse | A failing disk can cause repeated bus resets, which on kernel 4.4 can stall the host that runs HA |
-| **Risk to the live system** | Planned outage only. No change to the host install | Boot failure if fstab lists the disk without `nofail` | Live-host instability during a long run; competes with the VM |
-| **Other risks** | The live environment must not auto-mount disks. Some desktop live images mount partitions on click; the plan must use one that does not, or block it | Same auto-mount caution on the second machine. If that machine runs Windows, it must be booted from the live USB: a Windows prompt to "initialize" an unrecognised disk would write to it | Needs the owner present for `sudo` anyway |
-| **Professional fallback (A6)** | Disk stays in place, untouched since imaging | Disk is already out and portable | Disk stays in place |
+| **How** | Boot the Dell from a SystemRescue USB stick; image the internal disk to an external USB 3 drive | Take the disk out; image it on another machine booted from the same stick, through a powered SATA dock | Install a tool on the live host; image to NAS or USB |
+| **Equipment** | USB stick (2 GB+); destination drive; monitor and keyboard at the Dell | The above plus a powered SATA-to-USB dock and a screwdriver | Destination only |
+| **Host changes** | None | None (fstab is already safe) | Package install on an end-of-life OS |
+| **Disruption** | HA, voice, ceiling audio and live `HA-08` pieces offline for the window | Minutes offline for the removal | Load on the live host for the whole run |
+| **Data risk** | Lowest: disk not moved | Disk handled while failing | Bus resets can stall the live host |
 
-**Recommendation: O.** It reads the disk over its own SATA link without moving it, changes nothing on
-the host install, avoids the network, and keeps the live host out of the read path. Its cost is a
-planned outage, which can be split into sessions and scheduled. **Fall back to R** if the Dell cannot
-boot from USB or has only USB 2 ports, and only after a read-only check of `/etc/fstab` shows the host
-will boot without the disk. **Do not use I** unless both O and R are impossible.
+**Option O stands, conditional on:** the Dell booting from USB (checked at the window start), and a USB 3
+port for the destination. **If the Dell will not boot from USB**, use R: the fstab check shows removal is
+safe. **Option I is not recommended.**
 
-The fstab check, the USB 3 check and boot-from-USB support are read-only facts the plan establishes
-first. None of them is authorized yet.
+### 2.1 One maintenance window, not repeated power cycles
+
+One window is the plan. A second window is decided on the map-file evidence, not scheduled in advance.
+
+- **Time for the readable areas:** about 2.0 TB at a sustained 100–140 MB/s for a 7200 rpm 2 TB drive
+  ([Unverified] typical figure) is **about 4–6 hours** if most of the disk reads cleanly. USB 3 writing
+  to a desktop external drive is not the bottleneck. Over USB 2 it would be roughly 15–18 hours, which is
+  why the destination goes on a USB 3 port.
+- **Bad areas** can take far longer than the rest, which is why the plan runs the fast copy first and
+  then a **time-boxed** pass over the skipped areas (plan §5).
+- **Power cycles:** one reboot into the live stick and one back. The disk has been powered continuously
+  in the running host, so the window adds no unusual spin-up stress.
+- **Recommended window: 12 hours**, for example overnight, with HA and voice offline throughout. The
+  fast copy should finish well inside it. The rest of the window goes to the bad areas, within the plan's
+  budget.
+- Extraction and verification afterwards **work from the image, not the disk**, so they need no outage.
 
 ## 3. A2 — destinations
 
-### 3.1 Capacity arithmetic
+### 3.1 Requirements
 
-The preserved image takes the full device size: about 2.0 TB decimal, 1.82 TiB, to be confirmed in
-bytes. The map file is small. Extracted unique files are about 6 GB of photos plus about 77 GB of
-video, if the reported findings hold (V4). A full working copy of the image, needed only if a
-filesystem repair has to run (`INF-13` constraint 4), takes the same size again.
+| Item | Size |
+|---|---|
+| Preserved image | about 2.0 TB (exact bytes from the plan's preflight) |
+| Map file | under 1 MB |
+| Working copy of the image (only if a filesystem repair is needed) | about 2.0 TB |
+| Extracted unique files | about 83 GB if the reported findings hold (6 GB photos + 77 GB video) |
+| **Total on one drive, worst case** | about 4.1 TB, so a **6 TB drive** (5.46 TiB) has margin. 4 TB would not hold a working copy as well |
 
-| Destination drive (nominal) | Usable (about) | Holds |
+The second copy of the recovered unique files must sit on a **different physical device**, and at least
+one copy outside the NAS enclosure (`INF-13` constraint 6).
+
+### 3.2 Existing storage to check before buying
+
+| Candidate | Suitable? |
+|---|---|
+| Host SSD | No: about 15 GB free |
+| The failing disk | No |
+| **NAS** | **Pending `INF-14`.** Suitable for copy 2 of the unique files (about 83 GB) if a healthy volume has room. An optional second copy of the image needs about 2.0 TB. Not suitable as the only home of the image while its redundancy is unknown |
+| **Any spare external drive of 6 TB or more** that the owner already has | **Owner to say.** Usable as the primary destination if it can be wiped and is healthy; the plan reformats it. A drive holding other data is not suitable |
+
+### 3.3 Options and estimated costs
+
+Prices are rough **USD** ranges from US retailer listings seen on 2026-12-07; listings disagree and change
+often, so check live prices (and Canadian pricing) before buying.
+
+| Option | Approximate cost | Notes |
 |---|---|---|
-| 4 TB | 3.64 TiB | The image, the map file and the extracted files. A full working copy as well would fill it, so it does **not** reliably hold all four |
-| 6 TB or more | 5.46 TiB or more | The image, a full working copy, the map file and the extracted files, with margin |
+| **A. New 6 TB desktop external drive** (e.g. Seagate Expansion Desktop or WD Elements Desktop, USB 3) | about $170–$320 | **Recommended** if no suitable spare exists. Own power supply, USB 3 |
+| B. New 8 TB desktop external drive | about $300–$360 | Only if the extra space has another planned use afterwards |
+| C. An existing spare drive of 6 TB or more | $0 | Only if it can be wiped and is healthy |
+| D. NAS only, no new drive | $0 | **Not recommended** as the image's only home: redundancy unknown, and constraint 6 needs a second physical device for the unique files anyway |
 
-### 3.2 Recommended destinations
-
-| Role | Recommendation | Depends on |
-|---|---|---|
-| **Preserved image + map file** | A **new external drive dedicated to `INF-13`**, at least 4 TB nominal, **6 TB or more if a working copy may be needed on the same drive**. It is kept read-only after imaging and is not used for anything else until A7 | A **data-protection purchase** (owner decision, separate from `INI-001`) |
-| **Recovered unique files, copy 1** | The same external drive, in a separate folder | — |
-| **Recovered unique files, copy 2** | A NAS volume, on a different physical device from copy 1 (`INF-13` constraint 6) | `INF-14`: the volume's free capacity, redundancy and disk health |
-| **Second copy of the image** (optional, recommended if space allows) | A NAS volume | `INF-14` free capacity: about 2.0 TB needed. If it is the image's only second home and the NAS proves non-redundant, it is still better than one copy |
-
-This gives two physical devices for the recovered files, one of them outside the NAS enclosure, as
-constraint 6 requires.
-
-**What `INF-14` can change:** if the NAS has too little free space or a degraded or non-redundant
-volume, copy 2 needs a different device (for example a second external drive kept elsewhere), and the
-optional image copy is dropped.
+Copy 2 of the unique files goes to the NAS (if `INF-14` shows a healthy volume with room) or, failing
+that, to any second device the owner has, even a small one: about 83 GB is needed.
 
 ## 4. Decisions this asks of the owner
 
-1. **A3:** approve option O, with R as the fallback under the conditions in §2, or choose otherwise.
-2. **A2:** approve the destination roles in §3.2, including buying a dedicated external drive and its
-   size (4 TB, or 6 TB or more).
-3. Then **A5**: commission the execution plan, which starts with the read-only checks named in §2.
+1. **A2:** approve option A (or C, if a suitable spare exists), and the NAS as copy 2 subject to `INF-14`.
+2. **A5:** approve the execution plan after review.
+3. **A4:** approve the gate transfer from `HA-08` once its checkpoint is ready.
 
 ## 5. Sources
 
 - `2026-12-07-inf-13-media-disk-data-preservation.md` (constraints 3–7 and 11, §6.1, §7, §12)
 - `homebrain-architecture.md` §2–§5 · `ONBOARDING.md` §2 · `2026-12-06-ini-001-modular-home-platform-initiative.md` §4.1
+- SystemRescue: https://www.system-rescue.org/ and https://www.system-rescue.org/Detailed-packages-list/ (read 2026-12-07)
+- Price listings (2026-12-07): https://www.techradar.com/pro/the-wd-elements-6tb-desktop-hdd-is-the-no-fuss-backup-drive-id-plug-into-a-home-pc · https://www.tomshardware.com/pc-components/hdds/best-hard-drive-hdd-deals-2026-wd-seagate-toshiba · https://www.walmart.com/ip/Seagate-Expansion-6-TB-Desktop-Hard-Drive-3-5-External-Black/307688983 · https://listofdisks.com/products/western-digital-elements-8tb-wdbwlg0080hbk-nesn-81f095?range=90

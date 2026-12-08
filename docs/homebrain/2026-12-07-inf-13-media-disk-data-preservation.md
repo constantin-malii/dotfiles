@@ -74,9 +74,9 @@ read-only check and not yet in the repo docs; **[Unverified]** = assumed or unkn
    the original at all.
 2. **Image first, then work on the copy.** Take a whole-device image with a tool built for failing
    media, one that copies the readable areas first, records the unreadable ones in a map file, and can
-   resume from that map. GNU `ddrescue` with a mapfile is the usual example. **Its manual could not be
-   loaded on 2026-12-07 (rate-limited), so this characterisation is unverified here** and must be
-   checked against the manual by the execution plan, which chooses the method (§7 A5, §12).
+   resume from that map. GNU `ddrescue` with a mapfile is the usual example: its manual (1.30, read
+   2026-12-07) confirms an interrupted rescue resumes from the mapfile. The execution plan chooses the
+   method (§7 A5, §12).
 3. **No unnecessary reads of the source disk.** Every read is wear on a failing disk.
    - Take the exact size from device metadata, not by reading the disk.
    - No browsing, listing, mounting or file-level copying from the original, before or after imaging.
@@ -279,7 +279,7 @@ chosen, record it in the §10 register by the claiming PR. Least preferred.
 **Official documentation** (checked 2026-12-07)
 - `mount(8)`, the note under `-r` on journal replay and `ro,noload`: https://man7.org/linux/man-pages/man8/mount.8.html (**verified**: "ext3 and ext4 will replay the journal if the filesystem is dirty")
 - Linux kernel ext4 documentation, `ro` and `norecovery`/`noload`: https://docs.kernel.org/admin-guide/ext4.html (**verified**: replay happens even when mounted read-only; skipping replay can leave inconsistencies)
-- GNU `ddrescue` manual: https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html (**not verified**: the site returned HTTP 429 three times on 2026-12-07. Constraint 2's description of it is unconfirmed)
+- GNU `ddrescue` manual: https://www.gnu.org/software/ddrescue/manual/ddrescue_manual.html (**verified** on a later read, 2026-12-07: options `-d`, `-n`, `-r`, `-f`, and resuming from the mapfile)
 
 **Repository sources**
 - `2026-12-06-ini-001-modular-home-platform-initiative.md` (C6, §4.3, §9, §15)
@@ -313,6 +313,8 @@ claims no gate.
 > ✅ **A1 approved by the owner, 2026-12-07.** The protective rule (§8.1) takes effect. The owner
 > restated that A1 does not authorize disk access, imaging, recovery, filesystem repair or any other
 > execution, and added a requirement that the disk be identified by stable identifiers (§12 item 11).
+> The approval and the protective rule apply from the owner's decision; this record registers them on
+> `main` when its PR merges.
 
 ## 12. Requirements for the execution plan (A5)
 
