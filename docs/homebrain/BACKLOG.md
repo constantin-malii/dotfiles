@@ -47,6 +47,7 @@ working backlog, every item with all 14 fields as explicit columns.
 - `DV-01` home status · `DV-02` needs-attention · `DV-03` dashboards · `DV-04` energy
 - `NL-01` NL device control · `NL-03` gpt-4o eval
 - `INF-03` soundbar · `INF-04` `/hassio` panel · `INF-06` Lidarr/Beets/Plex · `INF-07` backup target · `INF-08` UPS + NUT resilience
+- `INI-001` modular home application platform — umbrella initiative, discovery not started *(INF; see INF section note)*
 - `S1b`–`S4` satellite routing *(after S1a)* · `RQ-04` hardware volume buttons
 
 ### 🔴 Blocked
@@ -215,6 +216,15 @@ Every item in the extended index (§5) carries all 14 fields as explicit columns
 | `INF-06` | Lidarr auto-sync · Beets · Plex Music add | INF | later | host-live | P2 | process | — | host data/services | none (host) | host change | revert host config | local-music §7 |
 | `INF-07` | Companion backup target (local-only) | INF | later | process | P2 | process | P0 | none (local-only) | backup script/config | none | revert config | PCL Q5 |
 | `INF-08` | UPS + NUT resilience (host + router/network + future coordinator) | INF | later | design→host-live | later | process | device roadmap; UPS ownership unknown | none (design) | design doc → NUT config | none (host-live at impl) | revert doc/config | confirm UPS ownership + design NUT approach | device-integration-architecture-roadmap.md |
+| `INI-001` | Modular self-hosted home application platform (umbrella initiative: storage/compute separation, remote access, runtime, recovery) | INF | later | research | later | process | owner approval to start discovery; feeds `INF-05`; overlaps `INF-06`/`INF-07`/`INF-08`, `MR-07`; constrained by `MR-Inc3`, `RQ-03`, `RQ-06` | none (documentation + read-only discovery); implementation splits into its own gated items | initiative doc; later discovery/ADR docs | none (holds no gate; any SSH for discovery needs separate approval) | `git revert` | owner: set priority (intake says "TBD"; `later` until then) + approve discovery (initiative §15 D1–D2) | 2026-12-06-ini-001-modular-home-platform-initiative.md |
+
+> **`INI-###` = initiative, not a work item.** An initiative is a cross-track umbrella that records a
+> target, its evidence and the decisions still owed; it does not get implemented itself. Its work is
+> split into ordinary items in the track that owns each part (`INF`, `MR`, `HA` …), each claiming the
+> live gate (§10) on its own. It sits in `INF` because its core scope (host/VM, deploy/backup) is that track's;
+> storage placement has no closer track. It is **not** listed under 🔬 Research / Purchasing: that board section holds items
+> whose research is under way (status `research`), INI-001's discovery has not started (status
+> `later`), and purchasing is an explicit non-goal until discovery ends.
 
 ### RQ — Backlog / Research / Purchasing
 | ID | Title | Track | Status | Type | Pri | Owner | Dependency | Risk / blast radius | Likely files | Live gates | Rollback | Next action | Source ref |
