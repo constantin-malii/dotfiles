@@ -222,9 +222,10 @@ intact. It needs, in order:
 4. Owner approval of that PR before any `INF-13` live step.
 
 Risks of A:
-- The garage notifications and alerts that are live are offline whenever HA is down. That happens
+- Whatever `HA-08` pieces are live (the stage-1 helpers and scripts; possibly the 2026-10-05 door-opened
+  notification) are offline whenever HA is down. That happens
   during a host shutdown, if A3 chooses disk removal.
-- `HA-08`'s two unmerged branches also edit `BACKLOG.md`, `CHANGELOG.md` and `ONBOARDING.md`, so the
+- Between them, `HA-08`'s unmerged branches edit `BACKLOG.md`, `CHANGELOG.md` and `ONBOARDING.md`, so the
   register edit may conflict with them at merge.
 - If step 1 finds a half-applied change, `HA-08` first has to be brought to a clean stage boundary,
   which delays the transfer.

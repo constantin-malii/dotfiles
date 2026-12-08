@@ -124,8 +124,8 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 
 | Component | Facts | Evidence |
 |---|---|---|
-| **Dell OptiPlex 9020** (`homebrain`, `192.168.1.68`) | i7-4770 (Haswell, 4C/8T, VT-x), 7.7 GiB RAM. SSD `sdb` 119 GB holds root and VM images; about 15 GB free (87 % used) at the last check. Failing HDD `sda` 1.8 TB (C6). Single NIC `eno1`, static. Ubuntu 16.04.7 (EOL), kernel 4.4.0, QEMU 2.5, libvirt 1.3.1, no Docker. Ceiling speakers attached to its analog output `hw:1,0` | [Repo] `homebrain-architecture.md` §2–§5; [Probe] free space, disk failure |
-| **Synology DS224+** (`192.168.1.83`) | Celeron J4125 (Quick Sync, including HEVC), DSM 7.x, Container Manager present; kernel 4.4.302+. Volumes `/volume1`, `/volume2`. Installed RAM, disk models, RAID/SHR layout and free capacity are **unknown** | [Probe] SSDP descriptor 2026-09-27, Container Manager 2026-10-06; [Unverified] RAM, disks, RAID |
+| **Dell OptiPlex 9020** (`homebrain`, `192.168.1.68`) | i7-4770 (Haswell, 4C/8T, VT-x), 7.7 GiB RAM. SSD `sdb` 119 GB holds root and VM images; about 15 GB free (87 % used) at the last check. Failing HDD `sda` 1.8 TB (C6). Single NIC `eno1`, static. Ubuntu 16.04.7 (EOL), kernel 4.4.0, QEMU 2.5, libvirt 1.3.1, no Docker. Ceiling speakers attached to its analog output `hw:1,0` | [Repo] `homebrain-architecture.md` §2–§5; `music-assistant-audio-architecture.md` §3, §13 (audio output); [Probe] free space, disk failure |
+| **Synology DS224+** (`192.168.1.83`) | Celeron J4125 (Quick Sync with HEVC: [Unverified], confirm from Intel's specifications), DSM 7.x, Container Manager present; kernel 4.4.302+. Volumes `/volume1`, `/volume2`. Installed RAM, disk models, RAID/SHR layout and free capacity are **unknown** | [Probe] SSDP descriptor 2026-09-27, Container Manager 2026-10-06; [Unverified] RAM, disks, RAID |
 | **Network** | Fiber ONT plus TELUS Wi-Fi Hub; gateway `192.168.1.254`; LAN `192.168.1.0/24`. Public IP or CGNAT status, port-forwarding and VPN capability of the hub are **unknown** | [Repo] `homebrain-architecture.md` §4, `device-integration-architecture-roadmap.md` §9; [Unverified] CGNAT, router features |
 | **UPS** | Ownership unknown | [Repo] roadmap §9 (`INF-08`) |
 | **Energy use** | Not measured for either machine | [Unverified] |
@@ -193,7 +193,7 @@ custom application services, AI and home-automation integrations.
 *Review notes:*
 - **Which host is open.** The Dell is the obvious reuse candidate, but its OS is EOL, its SSD is
   nearly full, and its Haswell iGPU **may lack hardware HEVC decode** ([Unverified]: the Jellyfin
-  hardware-selection page does not name Haswell; confirm from Intel's specifications and by benchmark). The NAS J4125 does have HEVC Quick Sync.
+  hardware-selection page does not name Haswell; confirm from Intel's specifications and by benchmark). The NAS J4125 is generally listed with HEVC Quick Sync ([Unverified], same check).
 - **Moving the *arr suite off the NAS is a migration, not a preservation** (C3). `MR-Inc3`
   (guarded acquire) is designed against Lidarr's current API address. Lidarr's import webhook
   posts to HA (`local-music-architecture.md` Phase 2), so its configuration travels with Lidarr.
@@ -286,7 +286,7 @@ These findings support further discovery. **They do not authorize an architectur
   which older generations lack HEVC; the Haswell point in §5.2 is unverified.
 - **Servarr wiki, Docker guide** (**not verified**: the page returned no content on 2026-12-07): one
   consistent root path across the download client and the *arr apps, so imports can be hardlinks or
-  atomic moves instead of copies. TRaSH (§7.2) states the same aim.
+  atomic moves instead of copies. TRaSH's home page describes hardlink guidance (§7.2); its subpages were not read.
 - **Home Assistant installation** (verified): HAOS in a VM is a documented install method. Keeping it
   isolated from other workloads is this review's reasoning, not the page's.
 - **Home Assistant backups** (verified): backups restore onto a new device or the current system;
@@ -521,7 +521,7 @@ Verification status of each page is given in §7.1 and §7.2. Pages were read on
 - Servarr wiki, Docker guide: https://wiki.servarr.com/docker-guide (**not verified**: no content returned)
 - Tailscale: https://tailscale.com/ · pricing: https://tailscale.com/pricing
 - WireGuard: https://www.wireguard.com/
-- Proxmox: https://www.proxmox.com/
+- Proxmox: https://www.proxmox.com/ · USB passthrough: https://pve.proxmox.com/wiki/USB_Devices_in_Virtual_Machines · PCI passthrough: https://pve.proxmox.com/wiki/PCI_Passthrough
 
 **Community guidance (not official)**
 - TRaSH Guides: https://trash-guides.info/
