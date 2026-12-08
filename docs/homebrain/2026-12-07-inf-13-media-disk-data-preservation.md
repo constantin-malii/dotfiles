@@ -5,7 +5,7 @@
 | **ID** | `INF-13` (`INF-10`–`INF-12` are already claimed on unmerged HA-08 branches; see `BACKLOG.md` INF note) |
 | **Created** | 2026-12-07, by owner decision during the `INI-001` review (`INI-001` §15, D6) |
 | **Track** | `INF`, Infrastructure / Operating Model |
-| **Status** | `ready`: the definition is written and awaits owner approval A1 (§11). **Execution is not authorized** |
+| **Status** | `ready`. **A1 approved by the owner 2026-12-07** (§11); the protective rule (§8.1) is in effect. **Execution is not authorized**: A2, A3, A5, A6 and A7 are open, and the gate transfer (A4) awaits approval |
 | **Priority** | `P0`, confirmed by the owner 2026-12-07. Execution planning is prioritized **independently of `INI-001`**. Time-sensitive: a failing disk can get worse every time it is read or powered on |
 | **Type** | design now, then `host-live` when it is executed (in place, or by physically removing the disk) |
 | **Live gate** | None held or requested. Execution needs the approvals in §7, including how the live gate is handled (§7.1) |
@@ -14,7 +14,7 @@
 > ⛔ **Decision status.** This document defines the job. It does not authorize SSH, mounting,
 > imaging, repair, reboot, physical removal, purchase, a gate transfer, or any other action on the live
 > host, the NAS or the disk. **Approving this definition (A1) is not execution authorization.** Nobody
-> touches `sda` until the owner has approved §7 A1–A5.
+> touches `sda` until the owner has approved §7 A2–A5 (A1 was approved 2026-12-07).
 
 ---
 
@@ -185,10 +185,10 @@ provider. The decision is the owner's, on cost.
 
 | # | Approval | Notes |
 |---|---|---|
-| A1 | **This definition**: objective, constraints, verification, stopping conditions, plan requirements, and the protective rule in §8.1 | Prepared for the owner in §11. **Approving it does not authorize any access or action** |
+| A1 | **This definition**: objective, constraints, verification, stopping conditions, plan requirements, and the protective rule in §8.1 | **Approved 2026-12-07** (§11). **It does not authorize any access or action** |
 | A2 | **Destinations** for the image and for both copies of the unique files | After a capacity check against the exact source size (constraint 5). The capacity check is read-only NAS access and needs owner approval, or is done by the owner. If nothing has room, buying a destination drive is an owner decision. It is a **data-protection purchase**, separate from `INI-001`, whose non-goals rule out platform purchases |
 | A3 | **Access method**: imaging in place on the live host, or removing the disk and imaging it on another machine | In place needs SSH and host access. Removal needs a host shutdown and the outage that comes with it |
-| A4 | **Live-gate handling** | See §7.1. Preferred: a temporary gate transfer from `HA-08`, not an exception to the one-gate rule |
+| A4 | **Live-gate handling** | See §7.1. **Owner selected option A, a temporary transfer from `HA-08`, on 2026-12-07.** A read-only check of the live HA garage state is authorized to prepare it. The transfer itself still needs explicit approval |
 | A5 | **An execution plan** under `docs/homebrain/plans/`, written and reviewed before anything runs | Must meet §12. The V5 hash comparison reads NAS personal shares: the plan names that access and applies constraint 8 |
 | A6 | **Professional recovery**, if a stop condition or the first pass calls for it (§6.1) | A cost decision |
 | A7 | **What happens to the original disk** after done or closure | Keep, wipe, or dispose |
@@ -258,7 +258,7 @@ chosen, record it in the §10 register by the claiming PR. Least preferred.
 
 ### 8.1 Protective rule
 
-Effective once the owner approves A1:
+**In effect since 2026-12-07**, when the owner approved A1:
 
 > No item other than `INF-13` may use, wipe, reformat, repair or repurpose `sda` until `INF-13` is
 > done (§6) or closed by the owner. `INF-13`'s own steps are governed by its approvals (A2–A7), not by
@@ -283,6 +283,7 @@ Effective once the owner approves A1:
 
 **Repository sources**
 - `2026-12-06-ini-001-modular-home-platform-initiative.md` (C6, §4.3, §9, §15)
+- `2026-12-07-inf-13-a2-a3-recommendation.md` (recommendations for A2 and A3; not approved)
 - `homebrain-architecture.md` §3, §5, §12 · `haos-vm-deployment.md` §9 · `local-music-architecture.md` · `BACKLOG.md` §8, §10
 - `HA-08` state: branch `homebrain/ha-08-garage-design` (unmerged), `plans/2026-09-29-ha-08-garage-door-alerts-plan.md` on that branch
 
@@ -309,6 +310,10 @@ plan (A5); professional recovery (A6); the disk's fate (A7); or any purchase.
 in `BACKLOG.md` to "A1 approved <date>; next A2–A5" and adds a dated line under this section. That PR
 claims no gate.
 
+> ✅ **A1 approved by the owner, 2026-12-07.** The protective rule (§8.1) takes effect. The owner
+> restated that A1 does not authorize disk access, imaging, recovery, filesystem repair or any other
+> execution, and added a requirement that the disk be identified by stable identifiers (§12 item 11).
+
 ## 12. Requirements for the execution plan (A5)
 
 The plan under `docs/homebrain/plans/` must, before it can be approved:
@@ -328,3 +333,8 @@ The plan under `docs/homebrain/plans/` must, before it can be approved:
 8. Describe the live-system impact of the chosen access method and the gate handling (A3, A4, §7.1).
 9. Apply the privacy rule to every report, log and command output (constraint 8).
 10. Be reviewed before approval, as the repo's other plans are.
+11. Identify the physical disk by **stable identifiers**: model, **serial number** and a persistent
+    device path (for example `/dev/disk/by-id/...`), never by `/dev/sda` alone. Kernel device names
+    can change between boots and when another disk is attached, which matters most if the disk is
+    moved to another machine. Every step that reads the disk confirms the serial first, and the
+    serial is recorded with the V1 figures. (Added by the owner with A1, 2026-12-07.)

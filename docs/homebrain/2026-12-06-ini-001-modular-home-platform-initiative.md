@@ -343,7 +343,7 @@ needs. See §9 for repo-specific additions.
 | `HA-04` cameras / `SA-05` camera detection | Overlap on surveillance storage and camera placement |
 | `SA-03` / `SA-04` safety alerting | Constraint: once these ship, the HA host's availability matters for life-safety (`SA-03`, smoke/CO) and property (`SA-04`, water/leak). Platform changes must not weaken them |
 | Gate register (`BACKLOG.md` §10) | INI-001 neither holds nor requests the live gate |
-| `INF-13` data preservation, failing host disk (P0, new 2026-12-07) | **Split out, and not dependent on INI-001.** Once the owner approves `INF-13` A1, no other work (INI-001 discovery, platform work, `INF-05`) may use, wipe or repurpose `sda` until `INF-13` is done or closed by the owner (`INF-13` §8.1) |
+| `INF-13` data preservation, failing host disk (P0, new 2026-12-07) | **Split out, and not dependent on INI-001.** Since `INF-13` A1 was approved (2026-12-07), no other work (INI-001 discovery, platform work, `INF-05`) may use, wipe or repurpose `sda` until `INF-13` is done or closed by the owner (`INF-13` §8.1) |
 | `INF-14` NAS redundancy + backup coverage (new 2026-12-07) | **Carved out of §10.1 and §10.6** so it can run before INI-001 discovery is authorized. Its findings answer §10.7 Q1 and feed `INF-13`, `INF-05` and `INF-07` without taking over their scope |
 | `INF-15` documentation debt (new 2026-12-07) | Carries the doc drift in §4.3 (D7) |
 | `INF-09` HA managed-state exporter (exists, no backlog row) | Change control for HA, explicitly **not** disaster recovery; its plan names off-host HA backups as a prerequisite. Relevant to §10.6 |
