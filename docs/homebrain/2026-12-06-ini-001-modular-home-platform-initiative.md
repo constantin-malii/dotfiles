@@ -20,8 +20,8 @@
 > ⭐ **Owner decisions, 2026-12-07** (detail in §15). INF classification and `later` status accepted.
 > INI-001 is kept as a strategic direction; detailed discovery stays deferred until explicitly
 > authorized. **Urgent operational work is split out so the initiative cannot delay it:**
-> `INF-10` preserves the data on the failing host disk (P0), `INF-11` verifies NAS redundancy and
-> backup coverage, and `INF-12` carries the documentation debt. The Dell's physical audio and planned
+> `INF-13` preserves the data on the failing host disk (P0), `INF-14` verifies NAS redundancy and
+> backup coverage, and `INF-15` carries the documentation debt. The Dell's physical audio and planned
 > Z-Wave couplings are recorded as architectural constraints (§6.1). Plex, Jellyfin, Tailscale,
 > WireGuard and application placement remain discovery candidates.
 
@@ -157,13 +157,13 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 
 | Issue | Impact on this initiative | Evidence |
 |---|---|---|
-| **Failing host media disk** (`sda`) | Possibly unrecoverable data that exists nowhere else (C6). Any repair must start by **imaging the disk** to other storage and working on the copy. This is a data-safety item, independent of the platform direction. **Now tracked as `INF-10`** (P0, `2026-12-07-inf-10-media-disk-data-preservation.md`) | [Probe] 2026-09-27 |
+| **Failing host media disk** (`sda`) | Possibly unrecoverable data that exists nowhere else (C6). Any repair must start by **imaging the disk** to other storage and working on the copy. This is a data-safety item, independent of the platform direction. **Now tracked as `INF-13`** (P0, `2026-12-07-inf-13-media-disk-data-preservation.md`) | [Probe] 2026-09-27 |
 | **EOL compute substrate** | Ubuntu 16.04, QEMU 2.5 and OVMF 2016 may eventually fail to boot a newer HAOS. Already tracked as `INF-05` (blocked on backups) | [Repo] `homebrain-architecture.md` §12, `music-assistant-audio-architecture.md` §15 |
 | **Host SSD nearly full** | About 15 GB free: no room for a Plex metadata store or VM growth | [Probe] |
 | **NAS kernel 4.4** | Some containers fail on it: FlareSolverr's Chromium crashes, and Byparr and rutracker-cf-proxy fail the same way. This is a concrete limit on NAS-native hosting | [Probe] 2026-10-06 |
 | **Inconsistent share permissions** | Transmission cannot write where Lidarr can. A live example of principle 7 (§6) | [Probe] 2026-10-12 |
-| **Doc drift** | `ONBOARDING.md` §1, `homebrain-architecture.md` §3 and §5, `music-assistant-audio-architecture.md` and `local-music-architecture.md` §1–§6 still describe `sda` as mounted, the host Plex as the media server, a host-local music library, and about 39 GB free on the host SSD (about 15 GB at the last probe). **Not corrected here** (`ONBOARDING.md` is a locked file, `BACKLOG.md` §9). **Now tracked as `INF-12`** (D7, §15) | [Repo] vs [Probe] |
-| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore. The off-host encrypted HA backups that the `INF-09` exporter plan names as its prerequisite are recorded there as "in progress"; their current state is not recorded. **Verification now tracked as `INF-11`** | [Unverified]; [Repo] `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md` (header) |
+| **Doc drift** | `ONBOARDING.md` §1, `homebrain-architecture.md` §3 and §5, `music-assistant-audio-architecture.md` and `local-music-architecture.md` §1–§6 still describe `sda` as mounted, the host Plex as the media server, a host-local music library, and about 39 GB free on the host SSD (about 15 GB at the last probe). **Not corrected here** (`ONBOARDING.md` is a locked file, `BACKLOG.md` §9). **Now tracked as `INF-15`** (D7, §15) | [Repo] vs [Probe] |
+| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore. The off-host encrypted HA backups that the `INF-09` exporter plan names as its prerequisite are recorded there as "in progress"; their current state is not recorded. **Verification now tracked as `INF-14`** | [Unverified]; [Repo] `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md` (header) |
 | **Secrets** | *arr and SABnzbd API keys exist and must stay out of the repo and of any configuration-as-code | [Repo] `2026-07-06-rq-03` §7 (Lidarr key, 0600, never in repo); repo-root `CLAUDE.md` secrets rule |
 
 ---
@@ -192,8 +192,8 @@ custom application services, AI and home-automation integrations.
 
 *Review notes:*
 - **Which host is open.** The Dell is the obvious reuse candidate, but its OS is EOL, its SSD is
-  nearly full, and its Haswell iGPU has **no hardware HEVC decode** (vendor and Jellyfin
-  hardware-selection guidance; to confirm by benchmark). The NAS J4125 does have HEVC Quick Sync.
+  nearly full, and its Haswell iGPU **may lack hardware HEVC decode** ([Unverified]: the Jellyfin
+  hardware-selection page does not name Haswell; confirm from Intel's specifications and by benchmark). The NAS J4125 does have HEVC Quick Sync.
 - **Moving the *arr suite off the NAS is a migration, not a preservation** (C3). `MR-Inc3`
   (guarded acquire) is designed against Lidarr's current API address. Lidarr's import webhook
   posts to HA (`local-music-architecture.md` Phase 2), so its configuration travels with Lidarr.
@@ -220,8 +220,9 @@ Tailscale; self-hosted WireGuard; the existing LAN; internal DNS and service dis
 fine-grained remote-access policy. **Prefer private connectivity over public exposure.**
 
 *Review notes:* CGNAT status (§4.1) decides whether self-hosted WireGuard is reachable at all without
-a relay. Tailscale's current plan terms must be checked against the "no mandatory new subscription"
-objective.
+a relay. Tailscale's pricing page lists a free Personal plan (up to 6 users, non-commercial use; read
+2026-12-07). Terms can change, so they are re-checked against the "no mandatory new subscription"
+objective at discovery.
 
 ### 5.5 Application runtime — candidates
 
@@ -236,7 +237,7 @@ coordinator and the audio device are passed through.
 
 Jellyfin is a **discovery candidate**, evaluated alongside the live NAS Plex, not as its
 replacement. Retiring Plex immediately is a non-goal (§12). The intake's motivation, remote playback without a
-new subscription, rests on Plex's remote-streaming terms; those changed in 2025 per public reporting
+new subscription, rests on Plex's remote-streaming terms; those changed in 2025 per public reporting (**[Unverified]**: no source was checked in this review)
 and must be **re-verified** during discovery rather than assumed.
 
 ---
@@ -276,24 +277,28 @@ meet them is not viable until the constraint is re-decided by the owner.
 
 These findings support further discovery. **They do not authorize an architectural selection.**
 
-### 7.1 Official and vendor guidance (listed in §16; summaries to re-check at discovery)
+### 7.1 Official and vendor guidance (listed in §16; pages read 2026-12-07, results per item)
 
-- **Jellyfin storage guidance:** keep the server's database and metadata on local storage, not a
-  network share; media may live on network storage.
-- **Jellyfin hardware selection:** hardware transcoding depends on the iGPU generation. Older Intel
-  generations lack HEVC and 10-bit decode.
-- **Servarr wiki, Docker guide:** use one consistent root path across the download client and the
-  *arr apps, so imports can be hardlinks or atomic moves instead of copies.
-- **Home Assistant installation:** HAOS as a VM is a supported install method; isolation from other
-  workloads is the reason to keep it.
-- **Home Assistant backups:** built-in backups, restorable into any HAOS instance, with off-box
-  locations configurable.
-- **Tailscale / WireGuard:** private overlay or VPN with explicit access control.
-- **Proxmox:** hypervisor with VM and container support and USB/PCI passthrough.
+- **Jellyfin storage guidance** (verified): keep the Jellyfin database on local storage, not a network
+  share; network media shares are supported when mounted directly in the OS.
+- **Jellyfin hardware selection** (partly verified): HEVC 10-bit decode is the key capability to look
+  for, and Intel 10th-gen and older iGPUs are losing QSV support on Linux. The page does **not** say
+  which older generations lack HEVC; the Haswell point in §5.2 is unverified.
+- **Servarr wiki, Docker guide** (**not verified**: the page returned no content on 2026-12-07): one
+  consistent root path across the download client and the *arr apps, so imports can be hardlinks or
+  atomic moves instead of copies. TRaSH (§7.2) states the same aim.
+- **Home Assistant installation** (verified): HAOS in a VM is a documented install method. Keeping it
+  isolated from other workloads is this review's reasoning, not the page's.
+- **Home Assistant backups** (verified): backups restore onto a new device or the current system;
+  storing a copy on another system, ideally off-site, and on network storage is documented.
+- **Tailscale / WireGuard** (verified): a mesh overlay with identity-based access control; WireGuard is
+  a VPN.
+- **Proxmox** (verified): manages VMs and containers. USB and PCI passthrough wiki pages exist (the USB
+  page was last edited in 2016 and may be dated).
 
 ### 7.2 Community guidance (widely used, not official)
 
-- **TRaSH Guides:** a community-maintained reference for *arr folder structure, hardlinks and
+- **TRaSH Guides** (site read; subpages not read): a community-maintained reference for *arr folder structure, hardlinks and
   quality profiles. It aligns with the Servarr path guidance, but it is not vendor documentation.
 
 ### 7.3 Anecdotal community experience (not evidence for this environment)
@@ -338,9 +343,9 @@ needs. See §9 for repo-specific additions.
 | `HA-04` cameras / `SA-05` camera detection | Overlap on surveillance storage and camera placement |
 | `SA-03` / `SA-04` safety alerting | Constraint: once these ship, the HA host's availability matters for life-safety (`SA-03`, smoke/CO) and property (`SA-04`, water/leak). Platform changes must not weaken them |
 | Gate register (`BACKLOG.md` §10) | INI-001 neither holds nor requests the live gate |
-| `INF-10` data preservation, failing host disk (P0, new 2026-12-07) | **Split out, and not dependent on INI-001.** Once the owner approves `INF-10` A1, INI-001 discovery, platform work and `INF-05` must not use, wipe or repurpose `sda` until `INF-10` is done |
-| `INF-11` NAS redundancy + backup coverage (new 2026-12-07) | **Carved out of §10.1 and §10.6** so it can run before INI-001 discovery is authorized. Its findings answer §10.7 Q1 and feed `INF-10`, `INF-05` and `INF-07` without taking over their scope |
-| `INF-12` documentation debt (new 2026-12-07) | Carries the doc drift in §4.3 (D7) |
+| `INF-13` data preservation, failing host disk (P0, new 2026-12-07) | **Split out, and not dependent on INI-001.** Once the owner approves `INF-13` A1, no other work (INI-001 discovery, platform work, `INF-05`) may use, wipe or repurpose `sda` until `INF-13` is done or closed by the owner (`INF-13` §8.1) |
+| `INF-14` NAS redundancy + backup coverage (new 2026-12-07) | **Carved out of §10.1 and §10.6** so it can run before INI-001 discovery is authorized. Its findings answer §10.7 Q1 and feed `INF-13`, `INF-05` and `INF-07` without taking over their scope |
+| `INF-15` documentation debt (new 2026-12-07) | Carries the doc drift in §4.3 (D7) |
 | `INF-09` HA managed-state exporter (exists, no backlog row) | Change control for HA, explicitly **not** disaster recovery; its plan names off-host HA backups as a prerequisite. Relevant to §10.6 |
 
 ---
@@ -349,7 +354,7 @@ needs. See §9 for repo-specific additions.
 
 | Risk | Note |
 |---|---|
-| Irrecoverable personal data on the failing disk | Highest time-sensitivity of anything here. Image the disk before any repair or re-use. Tracked as `INF-10`, outside this initiative, so it is not delayed by it |
+| Irrecoverable personal data on the failing disk | Highest time-sensitivity of anything here. Image the disk before any repair or re-use. Tracked as `INF-13`, outside this initiative, so it is not delayed by it |
 | NAS is a single point of failure for storage **and** media apps | Worse if the volumes are non-redundant (C7) |
 | Physical I/O couplings (ceiling audio, USB coordinator) | Limit where HA, the resolver and Squeezelite can run |
 | Breaking the voice and media path | The resolver, MA, Squeezelite and the HA scripts are live and tightly integrated (`ONBOARDING.md`). Any move needs the gate |
@@ -363,7 +368,7 @@ needs. See §9 for repo-specific additions.
 Unresolved questions stay here and are **not** answered by this document. **Discovery is deferred
 until the owner explicitly authorizes it (2026-12-07).** Once authorized, it is read-only until the
 owner approves otherwise, and any SSH or host access needs separate, explicit approval. The NAS
-redundancy and backup-coverage questions in §10.1 and §10.6 are carved out into `INF-11`, which may
+redundancy and backup-coverage questions in §10.1 and §10.6 are carved out into `INF-14`, which may
 run first.
 
 ### 10.1 Hardware and network inventory
@@ -421,7 +426,7 @@ run first.
 - Validate restore procedures independently.
 
 ### 10.7 Questions carried open
-1. Is the NAS volume layout redundant? (`INF-11`)
+1. Is the NAS volume layout redundant? (`INF-14`)
 2. Is the home connection behind CGNAT?
 3. Which host should carry the ceiling audio output in the long run?
 4. Should the NAS stay an app host, or become storage only?
@@ -489,21 +494,23 @@ Implementation work is split into ordinary backlog items in the track that owns 
 | # | Decision | Why it is the owner's | Outcome, 2026-12-07 |
 |---|---|---|---|
 | D1 | **Priority** for INI-001 (intake: TBD; backlog: `later`) | Competes with `SA-03` and the other live work | **Decided:** INF classification accepted; status and priority stay `later` |
-| D2 | **Start discovery** (stages 2–3), and whether read-only SSH and NAS inspection are allowed for it | Access to live systems needs approval | **Deferred** until explicitly authorized. The NAS redundancy and backup questions were split out as `INF-11`, which needs its own read-only approval |
+| D2 | **Start discovery** (stages 2–3), and whether read-only SSH and NAS inspection are allowed for it | Access to live systems needs approval | **Deferred** until explicitly authorized. The NAS redundancy and backup questions were split out as `INF-14`, which needs its own read-only approval |
 | D3 | **Fold `INF-05` into INI-001** or keep them separate and cross-linked | Changes backlog ownership | **Kept separate and cross-referenced.** `INF-05`'s scope and governance are unchanged |
-| D4 | **Reconcile `INF-06`** (superseded host framing) | Backlog change | **Open.** `INF-06`'s scope is preserved as is; reconciling it stays a candidate for discovery, or for `INF-12` if the owner chooses |
+| D4 | **Reconcile `INF-06`** (superseded host framing) | Backlog change | **Open.** `INF-06`'s scope is preserved as is; reconciling it stays a candidate for discovery, or for `INF-15` if the owner chooses |
 | D5 | **Remote-access requirement:** who needs remote streaming, from which devices | Household policy | **Open**, in discovery scope (Tailscale and WireGuard stay candidates) |
-| D6 | **Register a data-recovery item** for the failing host disk (image first, then decide) | Personal data at risk; independent of this initiative and more urgent | **Decided:** registered as `INF-10`, P0. Definition only; no disk access or recovery until its own approvals (A1–A5) |
-| D7 | **Correct the documentation drift** in `ONBOARDING.md` and the architecture docs (§4.3) | `ONBOARDING.md` is a locked file | **Decided:** registered as documentation debt `INF-12`. The corrections themselves are not made yet |
-| D8 | Any **purchase**, **migration**, **OS replacement** or **architecture selection** | Explicitly out of scope until discovery completes (decision status, top of this document) | **Unchanged:** still out of scope. A destination drive for `INF-10`, if one is needed, is a separate data-protection decision (`INF-10` §7 A2) |
+| D6 | **Register a data-recovery item** for the failing host disk (image first, then decide) | Personal data at risk; independent of this initiative and more urgent | **Decided:** registered as `INF-13`, P0. Definition only; no disk access or recovery until its own approvals (A1–A5) |
+| D7 | **Correct the documentation drift** in `ONBOARDING.md` and the architecture docs (§4.3) | `ONBOARDING.md` is a locked file | **Decided:** registered as documentation debt `INF-15`. The corrections themselves are not made yet |
+| D8 | Any **purchase**, **migration**, **OS replacement** or **architecture selection** | Explicitly out of scope until discovery completes (decision status, top of this document) | **Unchanged:** still out of scope. A destination drive for `INF-13`, if one is needed, is a separate data-protection decision (`INF-13` §7 A2) |
 
-New decisions created by the split, owned by those items rather than by INI-001: `INF-10` A1–A7
-(including how it relates to the live gate held by `HA-08`), `INF-11` read-only NAS inspection, and
-`INF-12` whether to write the probe facts as they stand or re-check them first.
+New decisions created by the split, owned by those items rather than by INI-001: `INF-13` A1–A7
+(including how it relates to the live gate held by `HA-08`), `INF-14` read-only NAS inspection, and
+`INF-15` whether to write the probe facts as they stand or re-check them first.
 
 ---
 
 ## 16. References
+
+Verification status of each page is given in §7.1 and §7.2. Pages were read on 2026-12-07.
 
 **Official / vendor documentation**
 - Jellyfin: https://jellyfin.org/
@@ -511,15 +518,15 @@ New decisions created by the split, owned by those items rather than by INI-001:
 - Jellyfin hardware selection: https://jellyfin.org/docs/general/administration/hardware-selection/
 - Home Assistant installation: https://www.home-assistant.io/installation/
 - Home Assistant backups: https://www.home-assistant.io/common-tasks/general/backups/
-- Servarr wiki, Docker guide: https://wiki.servarr.com/docker-guide
-- Tailscale: https://tailscale.com/
+- Servarr wiki, Docker guide: https://wiki.servarr.com/docker-guide (**not verified**: no content returned)
+- Tailscale: https://tailscale.com/ · pricing: https://tailscale.com/pricing
 - WireGuard: https://www.wireguard.com/
 - Proxmox: https://www.proxmox.com/
 
 **Community guidance (not official)**
 - TRaSH Guides: https://trash-guides.info/
 
-**Anecdotal community discussion (not opened during this review)**
+**Anecdotal community discussion (not opened; unverified, idea sources only)**
 - Jellyfin and *arr stack on Proxmox or NAS: https://www.reddit.com/r/selfhosted/comments/1uoogix/jellyfin_arr_stack_run_on_proxmox_or_nas/
 - Services on the NAS or a dedicated server: https://www.reddit.com/r/selfhosted/comments/1r7xe8b/run_services_on_nas_or_dedicated_server/
 
@@ -528,4 +535,4 @@ New decisions created by the split, owned by those items rather than by INI-001:
 - `music-assistant-audio-architecture.md` · `local-music-architecture.md`
 - `2026-07-06-rq-03-music-source-decision.md` · `2026-07-01-rq-06-z-wave-coordinator-decision.md`
 - `device-integration-architecture-roadmap.md` · `BACKLOG.md`
-- `2026-12-07-inf-10-media-disk-data-preservation.md` · `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md`
+- `2026-12-07-inf-13-media-disk-data-preservation.md` · `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md`
