@@ -4,11 +4,11 @@
 |---|---|
 | **ID** | `INI-001` (initiative, umbrella; spans several backlog items, see §8) |
 | **Created** | 2026-12-06 (intake) · **Reviewed and registered:** 2026-12-07 |
-| **Stage** | Initiative intake (discovery not started) |
-| **Status** | Proposed. Registered in `BACKLOG.md` as `later` (not started) |
-| **Backlog track** | `INF`, Infrastructure / Operating Model (§3 of `BACKLOG.md`) |
+| **Stage** | Initiative intake. **Discovery deferred until the owner explicitly authorizes it** |
+| **Status** | Registered in `BACKLOG.md` as `later`. A **strategic architectural direction**, not an approved migration or implementation plan |
+| **Backlog track** | `INF`, Infrastructure / Operating Model (§3 of `BACKLOG.md`); confirmed by the owner 2026-12-07 |
 | **Category** | Home infrastructure / platform engineering |
-| **Priority** | TBD by the owner. The backlog cell reads `later` until then |
+| **Priority** | `later`, confirmed by the owner 2026-12-07 |
 | **Live gate** | None held or requested. Nothing in this document authorizes a live change |
 
 > ⛔ **Decision status.** This initiative does not authorize any hardware purchase, application
@@ -16,6 +16,14 @@
 > services stay as they are until discovery is complete and the owner explicitly approves
 > implementation. Every live step remains under `CLAUDE.md` and the single live gate in
 > `BACKLOG.md` §10.
+
+> ⭐ **Owner decisions, 2026-12-07** (detail in §15). INF classification and `later` status accepted.
+> INI-001 is kept as a strategic direction; detailed discovery stays deferred until explicitly
+> authorized. **Urgent operational work is split out so the initiative cannot delay it:**
+> `INF-10` preserves the data on the failing host disk (P0), `INF-11` verifies NAS redundancy and
+> backup coverage, and `INF-12` carries the documentation debt. The Dell's physical audio and planned
+> Z-Wave couplings are recorded as architectural constraints (§6.1). Plex, Jellyfin, Tailscale,
+> WireGuard and application placement remain discovery candidates.
 
 **How to read this document.** Every statement about the current environment carries one of three
 evidence labels:
@@ -149,13 +157,13 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 
 | Issue | Impact on this initiative | Evidence |
 |---|---|---|
-| **Failing host media disk** (`sda`) | Possibly unrecoverable data that exists nowhere else (C6). Any repair must start by **imaging the disk** to other storage and working on the copy. This is a data-safety item, independent of the platform direction | [Probe] 2026-09-27 |
+| **Failing host media disk** (`sda`) | Possibly unrecoverable data that exists nowhere else (C6). Any repair must start by **imaging the disk** to other storage and working on the copy. This is a data-safety item, independent of the platform direction. **Now tracked as `INF-10`** (P0, `2026-12-07-inf-10-media-disk-data-preservation.md`) | [Probe] 2026-09-27 |
 | **EOL compute substrate** | Ubuntu 16.04, QEMU 2.5 and OVMF 2016 may eventually fail to boot a newer HAOS. Already tracked as `INF-05` (blocked on backups) | [Repo] `homebrain-architecture.md` §12, `music-assistant-audio-architecture.md` §15 |
 | **Host SSD nearly full** | About 15 GB free: no room for a Plex metadata store or VM growth | [Probe] |
 | **NAS kernel 4.4** | Some containers fail on it: FlareSolverr's Chromium crashes, and Byparr and rutracker-cf-proxy fail the same way. This is a concrete limit on NAS-native hosting | [Probe] 2026-10-06 |
 | **Inconsistent share permissions** | Transmission cannot write where Lidarr can. A live example of principle 7 (§6) | [Probe] 2026-10-12 |
-| **Doc drift** | `ONBOARDING.md` §1, `homebrain-architecture.md` §3 and §5, `music-assistant-audio-architecture.md` and `local-music-architecture.md` §1–§6 still describe `sda` as mounted, the host Plex as the media server, a host-local music library, and about 39 GB free on the host SSD (about 15 GB at the last probe). **Not corrected here** (`ONBOARDING.md` is a locked file, `BACKLOG.md` §9). Proposed as follow-up D7 in §15 | [Repo] vs [Probe] |
-| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore | [Unverified] |
+| **Doc drift** | `ONBOARDING.md` §1, `homebrain-architecture.md` §3 and §5, `music-assistant-audio-architecture.md` and `local-music-architecture.md` §1–§6 still describe `sda` as mounted, the host Plex as the media server, a host-local music library, and about 39 GB free on the host SSD (about 15 GB at the last probe). **Not corrected here** (`ONBOARDING.md` is a locked file, `BACKLOG.md` §9). **Now tracked as `INF-12`** (D7, §15) | [Repo] vs [Probe] |
+| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore. The off-host encrypted HA backups that the `INF-09` exporter plan names as its prerequisite are recorded there as "in progress"; their current state is not recorded. **Verification now tracked as `INF-11`** | [Unverified]; [Repo] `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md` (header) |
 | **Secrets** | *arr and SABnzbd API keys exist and must stay out of the repo and of any configuration-as-code | [Repo] `2026-07-06-rq-03` §7 (Lidarr key, 0600, never in repo); repo-root `CLAUDE.md` secrets rule |
 
 ---
@@ -163,6 +171,9 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 ## 5. Candidate architectural directions
 
 **All candidates. None is selected.** Each lists what the review found that discovery must weigh.
+The owner confirmed on 2026-12-07 that **Plex, Jellyfin, Tailscale, WireGuard and application
+placement remain discovery candidates**, not approved decisions. Every candidate must satisfy the
+constraints in §6.1.
 
 ### 5.1 Storage layer — candidate: keep the Synology NAS as primary persistent storage
 
@@ -249,6 +260,16 @@ Unchanged from the intake.
 13. Measure performance and energy consumption before purchasing hardware.
 14. Avoid infrastructure technologies without demonstrated value.
 
+### 6.1 Architectural constraints (owner-confirmed 2026-12-07)
+
+These are **constraints on every candidate**, not a decision to keep the Dell. A candidate that cannot
+meet them is not viable until the constraint is re-decided by the owner.
+
+| # | Constraint | What any candidate must provide | Evidence |
+|---|---|---|---|
+| K1 | **Ceiling-zone audio is physically wired to the Dell.** Squeezelite on the host drives the ceiling speakers through the host's analog output (ALSA `hw:1,0`); MA reaches it over the host↔VM NAT NIC | Before the Dell is replaced, reinstalled or retired, an equivalent physical audio path to the ceiling speakers, with the playback, ducking and announcement behaviour validated, or an owner-approved alternative | [Repo] `music-assistant-audio-architecture.md` §13, `ONBOARDING.md` |
+| K2 | **The planned Z-Wave coordinator (ZWA-2, on order per `BACKLOG.md` `RQ-06`) attaches to the Dell by USB.** Path A (USB passthrough into the HAOS VM) is preferred; Path B (host-side Z-Wave JS reached over the network) is the fallback; the path is finalized at the gated install. Smoke/CO alerting (`SA-03`) depends on it | Whichever host runs HA must support Path A or Path B reliably, or the coordinator's placement must be re-decided under `RQ-06`. A move must not weaken `SA-03` | [Repo] `2026-07-01-rq-06-z-wave-coordinator-decision.md` §12, `runbooks/zwave-coordinator-enablement-path-a.md`, `BACKLOG.md` `RQ-06` row |
+
 ---
 
 ## 7. Preliminary research
@@ -317,7 +338,10 @@ needs. See §9 for repo-specific additions.
 | `HA-04` cameras / `SA-05` camera detection | Overlap on surveillance storage and camera placement |
 | `SA-03` / `SA-04` safety alerting | Constraint: once these ship, the HA host's availability matters for life-safety (`SA-03`, smoke/CO) and property (`SA-04`, water/leak). Platform changes must not weaken them |
 | Gate register (`BACKLOG.md` §10) | INI-001 neither holds nor requests the live gate |
-| Not in the backlog | The failing host disk (§4.3) has no backlog item. See owner decision D6 |
+| `INF-10` data preservation, failing host disk (P0, new 2026-12-07) | **Split out, and not dependent on INI-001.** Once the owner approves `INF-10` A1, INI-001 discovery, platform work and `INF-05` must not use, wipe or repurpose `sda` until `INF-10` is done |
+| `INF-11` NAS redundancy + backup coverage (new 2026-12-07) | **Carved out of §10.1 and §10.6** so it can run before INI-001 discovery is authorized. Its findings answer §10.7 Q1 and feed `INF-10`, `INF-05` and `INF-07` without taking over their scope |
+| `INF-12` documentation debt (new 2026-12-07) | Carries the doc drift in §4.3 (D7) |
+| `INF-09` HA managed-state exporter (exists, no backlog row) | Change control for HA, explicitly **not** disaster recovery; its plan names off-host HA backups as a prerequisite. Relevant to §10.6 |
 
 ---
 
@@ -325,7 +349,7 @@ needs. See §9 for repo-specific additions.
 
 | Risk | Note |
 |---|---|
-| Irrecoverable personal data on the failing disk | Highest time-sensitivity of anything here. Image the disk before any repair or re-use |
+| Irrecoverable personal data on the failing disk | Highest time-sensitivity of anything here. Image the disk before any repair or re-use. Tracked as `INF-10`, outside this initiative, so it is not delayed by it |
 | NAS is a single point of failure for storage **and** media apps | Worse if the volumes are non-redundant (C7) |
 | Physical I/O couplings (ceiling audio, USB coordinator) | Limit where HA, the resolver and Squeezelite can run |
 | Breaking the voice and media path | The resolver, MA, Squeezelite and the HA scripts are live and tightly integrated (`ONBOARDING.md`). Any move needs the gate |
@@ -336,8 +360,11 @@ needs. See §9 for repo-specific additions.
 
 ## 10. Discovery scope
 
-Unresolved questions stay here and are **not** answered by this document. Discovery is read-only
-until the owner approves otherwise. Any SSH or host access needs separate, explicit approval.
+Unresolved questions stay here and are **not** answered by this document. **Discovery is deferred
+until the owner explicitly authorizes it (2026-12-07).** Once authorized, it is read-only until the
+owner approves otherwise, and any SSH or host access needs separate, explicit approval. The NAS
+redundancy and backup-coverage questions in §10.1 and §10.6 are carved out into `INF-11`, which may
+run first.
 
 ### 10.1 Hardware and network inventory
 - Confirm CPU, RAM, GPU and storage specifications for both machines (Dell form factor; NAS RAM).
@@ -394,7 +421,7 @@ until the owner approves otherwise. Any SSH or host access needs separate, expli
 - Validate restore procedures independently.
 
 ### 10.7 Questions carried open
-1. Is the NAS volume layout redundant?
+1. Is the NAS volume layout redundant? (`INF-11`)
 2. Is the home connection behind CGNAT?
 3. Which host should carry the ceiling audio output in the long run?
 4. Should the NAS stay an app host, or become storage only?
@@ -459,16 +486,20 @@ Implementation work is split into ordinary backlog items in the track that owns 
 
 ## 15. Decisions requiring owner approval
 
-| # | Decision | Why it is the owner's |
-|---|---|---|
-| D1 | **Priority** for INI-001 (intake: TBD; backlog: `later`) | Competes with `SA-03` and the other live work |
-| D2 | **Start discovery** (stages 2–3), and whether read-only SSH and NAS inspection are allowed for it | Access to live systems needs approval |
-| D3 | **Fold `INF-05` into INI-001** or keep them separate and cross-linked | Changes backlog ownership |
-| D4 | **Reconcile `INF-06`** (superseded host framing) | Backlog change |
-| D5 | **Remote-access requirement:** who needs remote streaming, from which devices | Household policy |
-| D6 | **Register a data-recovery item** for the failing host disk (image first, then decide) | Personal data at risk; independent of this initiative and more urgent |
-| D7 | **Correct the documentation drift** in `ONBOARDING.md` and the architecture docs (§4.3) | `ONBOARDING.md` is a locked file |
-| D8 | Any **purchase**, **migration**, **OS replacement** or **architecture selection** | Explicitly out of scope until discovery completes (decision status, top of this document) |
+| # | Decision | Why it is the owner's | Outcome, 2026-12-07 |
+|---|---|---|---|
+| D1 | **Priority** for INI-001 (intake: TBD; backlog: `later`) | Competes with `SA-03` and the other live work | **Decided:** INF classification accepted; status and priority stay `later` |
+| D2 | **Start discovery** (stages 2–3), and whether read-only SSH and NAS inspection are allowed for it | Access to live systems needs approval | **Deferred** until explicitly authorized. The NAS redundancy and backup questions were split out as `INF-11`, which needs its own read-only approval |
+| D3 | **Fold `INF-05` into INI-001** or keep them separate and cross-linked | Changes backlog ownership | **Kept separate and cross-referenced.** `INF-05`'s scope and governance are unchanged |
+| D4 | **Reconcile `INF-06`** (superseded host framing) | Backlog change | **Open.** `INF-06`'s scope is preserved as is; reconciling it stays a candidate for discovery, or for `INF-12` if the owner chooses |
+| D5 | **Remote-access requirement:** who needs remote streaming, from which devices | Household policy | **Open**, in discovery scope (Tailscale and WireGuard stay candidates) |
+| D6 | **Register a data-recovery item** for the failing host disk (image first, then decide) | Personal data at risk; independent of this initiative and more urgent | **Decided:** registered as `INF-10`, P0. Definition only; no disk access or recovery until its own approvals (A1–A5) |
+| D7 | **Correct the documentation drift** in `ONBOARDING.md` and the architecture docs (§4.3) | `ONBOARDING.md` is a locked file | **Decided:** registered as documentation debt `INF-12`. The corrections themselves are not made yet |
+| D8 | Any **purchase**, **migration**, **OS replacement** or **architecture selection** | Explicitly out of scope until discovery completes (decision status, top of this document) | **Unchanged:** still out of scope. A destination drive for `INF-10`, if one is needed, is a separate data-protection decision (`INF-10` §7 A2) |
+
+New decisions created by the split, owned by those items rather than by INI-001: `INF-10` A1–A7
+(including how it relates to the live gate held by `HA-08`), `INF-11` read-only NAS inspection, and
+`INF-12` whether to write the probe facts as they stand or re-check them first.
 
 ---
 
@@ -497,3 +528,4 @@ Implementation work is split into ordinary backlog items in the track that owns 
 - `music-assistant-audio-architecture.md` · `local-music-architecture.md`
 - `2026-07-06-rq-03-music-source-decision.md` · `2026-07-01-rq-06-z-wave-coordinator-decision.md`
 - `device-integration-architecture-roadmap.md` · `BACKLOG.md`
+- `2026-12-07-inf-10-media-disk-data-preservation.md` · `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md`

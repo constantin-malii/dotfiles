@@ -32,6 +32,9 @@ working backlog, every item with all 14 fields as explicit columns.
 - `RQ-06` Z-Wave coordinator adoption decision *(RQ)*
 - `P0` PCL notes-only MVP — Ready, **not** Active *(P)*
 - `NL-02` Prompt / `assistant-capabilities.md` lockstep discipline *(NL)*
+- **`INF-10` preserve the unique data on the failing host media disk — priority P0, definition ready, execution not authorized** *(INF; independent of `INI-001`)*
+- `INF-11` verify NAS storage redundancy + independent backup coverage (read-only discovery) *(INF)*
+- `INF-12` documentation debt: `ONBOARDING.md` + architecture docs trail the live state *(INF)*
 
 > **Pruned 2026-09-27.** Two entries here were stale and sent a reader at work that was already
 > finished. **`MR-05`** shipped 2026-07-07 (`00c795b`) and is deployed — moved to Done below.
@@ -47,7 +50,7 @@ working backlog, every item with all 14 fields as explicit columns.
 - `DV-01` home status · `DV-02` needs-attention · `DV-03` dashboards · `DV-04` energy
 - `NL-01` NL device control · `NL-03` gpt-4o eval
 - `INF-03` soundbar · `INF-04` `/hassio` panel · `INF-06` Lidarr/Beets/Plex · `INF-07` backup target · `INF-08` UPS + NUT resilience
-- `INI-001` modular home application platform — umbrella initiative, discovery not started *(INF; see INF section note)*
+- `INI-001` modular home application platform — umbrella initiative, strategic direction only; discovery deferred until explicitly authorized *(INF; see INF section note)*
 - `S1b`–`S4` satellite routing *(after S1a)* · `RQ-04` hardware volume buttons
 
 ### 🔴 Blocked
@@ -216,7 +219,10 @@ Every item in the extended index (§5) carries all 14 fields as explicit columns
 | `INF-06` | Lidarr auto-sync · Beets · Plex Music add | INF | later | host-live | P2 | process | — | host data/services | none (host) | host change | revert host config | local-music §7 |
 | `INF-07` | Companion backup target (local-only) | INF | later | process | P2 | process | P0 | none (local-only) | backup script/config | none | revert config | PCL Q5 |
 | `INF-08` | UPS + NUT resilience (host + router/network + future coordinator) | INF | later | design→host-live | later | process | device roadmap; UPS ownership unknown | none (design) | design doc → NUT config | none (host-live at impl) | revert doc/config | confirm UPS ownership + design NUT approach | device-integration-architecture-roadmap.md |
-| `INI-001` | Modular self-hosted home application platform (umbrella initiative: storage/compute separation, remote access, runtime, recovery) | INF | later | research | later | process | owner approval to start discovery; feeds `INF-05`; overlaps `INF-06`/`INF-07`/`INF-08`, `MR-07`; constrained by `MR-Inc3`, `RQ-03`, `RQ-06` | none (documentation + read-only discovery); implementation splits into its own gated items | initiative doc; later discovery/ADR docs | none (holds no gate; any SSH for discovery needs separate approval) | `git revert` | owner: set priority (intake says "TBD"; `later` until then) + approve discovery (initiative §15 D1–D2) | 2026-12-06-ini-001-modular-home-platform-initiative.md |
+| `INF-10` | Preserve the unique data on the failing host media disk `sda` (whole-disk image first, no writes to the original; reported, to verify: about 480 photos / about 6 GB + a 77 GB personal video library) | INF | ready | design→host-live | P0 | process | **none**: does not wait for `INI-001`, `INF-11` or the platform direction | **personal data at risk**; execution = host-live or physical (host outage if the disk is removed) | definition doc; execution plan under `plans/` (later) | none now; execution needs owner approval + a gate decision (`HA-08` holds the gate) | n/a now (nothing executed); original disk is never written | owner: approve definition A1, then destinations A2, access method A3, gate handling A4, execution plan A5 (definition §7). **No disk access until then** | 2026-12-07-inf-10-media-disk-data-preservation.md |
+| `INF-11` | Verify NAS storage redundancy + independent backup coverage (read-only discovery: RAID/SHR per volume, disk health, free capacity; what is backed up, where, and whether any copy leaves the NAS: personal shares, *arr/Plex/Container Manager state, off-host HA backups; **metadata only**: share names, sizes, backup tasks, RAID state, no file listings or content) | INF | ready | research | P1 (proposed; owner to confirm) | process | owner approval for read-only NAS (DSM) inspection | none (read-only; findings only, any remediation becomes its own item) | findings doc | none (read-only) | n/a | owner: approve read-only DSM inspection. Carved out of `INI-001` §10.1/§10.6 so it can run before `INI-001` discovery; informs `INF-10` destinations, `INF-05` "backups" blocker and `INF-07`, without taking over their scope. Free capacity is measured here for the record; `INF-10` does its own capacity check so it does not wait | INI-001 §0 C7, §4.3, §8 |
+| `INF-12` | Documentation debt: repo docs trail the live state (`homebrain-architecture.md` §3 and `music-assistant-audio-architecture.md`: `sda` mounted; `ONBOARDING.md` §1 and `homebrain-architecture.md` §5: host Plex as the media server; `local-music-architecture.md` §1–§6: host-local music library; host SSD free space) | INF | ready | documentation | P2 (proposed; owner to confirm) | process | `ONBOARDING.md` lock (§9): current-state edits only post-merge; facts come from 2026-09/10 probes | doc-only; risk is future work trusting stale state | the docs listed in the title | none (a fresh read-only re-check needs separate approval) | `git revert` | owner: approve writing the probe facts with their dates, or approve a fresh read-only re-check first. Also candidates for the same pass, owner to decide: register `INF-09` here (see note), fix `INF-05`'s source ref, reconcile `INF-06`'s stale host framing (INI-001 D4) | INI-001 §4.3 |
+| `INI-001` | Modular self-hosted home application platform (umbrella initiative: storage/compute separation, remote access, runtime, recovery) | INF | later | research | later | process | **explicit owner authorization to start discovery** (deferred 2026-12-07); feeds `INF-05`; overlaps `INF-06`/`INF-07`/`INF-08`, `MR-07`; constrained by `MR-Inc3`, `RQ-03`, `RQ-06` and the physical constraints K1–K2 (initiative §6.1) | none (documentation + read-only discovery); implementation splits into its own gated items | initiative doc; later discovery/ADR docs | none (holds no gate; any SSH for discovery needs separate approval) | `git revert` | none until the owner authorizes discovery. Strategic direction only, not an approved migration or implementation plan (owner decisions 2026-12-07, initiative §15) | 2026-12-06-ini-001-modular-home-platform-initiative.md |
 
 > **`INI-###` = initiative, not a work item.** An initiative is a cross-track umbrella that records a
 > target, its evidence and the decisions still owed; it does not get implemented itself. Its work is
@@ -224,7 +230,16 @@ Every item in the extended index (§5) carries all 14 fields as explicit columns
 > live gate (§10) on its own. It sits in `INF` because its core scope (host/VM, deploy/backup) is that track's;
 > storage placement has no closer track. It is **not** listed under 🔬 Research / Purchasing: that board section holds items
 > whose research is under way (status `research`), INI-001's discovery has not started (status
-> `later`), and purchasing is an explicit non-goal until discovery ends.
+> `later`), and purchasing is an explicit non-goal until discovery ends. **Classification and `later`
+> status confirmed by the owner 2026-12-07.**
+>
+> **`INF-10`–`INF-12` were split out of the INI-001 review on 2026-12-07** so that urgent data
+> protection and documentation fixes do not wait for platform discovery. None of them changes the
+> scope or governance of `INF-05`, `INF-06`, `INF-07`, `MR-07` or the HA/SA items; they cross-reference
+> them and add one protective constraint, effective once the owner approves `INF-10` A1: no item may
+> use, wipe or repurpose `sda` before `INF-10` is done. **`INF-09` is skipped on purpose:** it is already used by the HA managed-state exporter
+> (`plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md`, `runbooks/ha-managed-state-export.md`,
+> `CHANGELOG.md` 2026-09-06/07), which never got a row in this table.
 
 ### RQ — Backlog / Research / Purchasing
 | ID | Title | Track | Status | Type | Pri | Owner | Dependency | Risk / blast radius | Likely files | Live gates | Rollback | Next action | Source ref |
