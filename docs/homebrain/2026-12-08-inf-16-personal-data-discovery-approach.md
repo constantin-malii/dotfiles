@@ -67,9 +67,15 @@ What it records under the failing disk's path (counts and sizes only):
 ## 3. NAS discovery results (2026-12-08, read-only, account `inf16-ro`)
 
 Access:
-- **Readable:** `Books`, `costeadata`, `docker` (no files visible), `media`, `media2`, `Photos` (no files
-  visible), `sabnzbd-downloads`, `torrents`, `Vio Data`.
+- **Readable:** `Books`, `costeadata`, `docker`, `media`, `media2`, `Photos`, `sabnzbd-downloads`,
+  `torrents`, `Vio Data`.
+  - In `docker` and `Photos`, the top level was listable but no files were visible below it.
+  - **`docker` was meant to be denied.** The share-level permission in effect grants this account at least
+    list access, probably through a group. The owner sets `docker` to *No access* for `inf16-ro`, and a
+    listing check confirms the denial.
 - **Denied:** `camera`, `homes`, `PlexMediaServer`, `surveillance`.
+- **Unknown, not empty:** a denied share or one with no visible files is not evidence of no personal data.
+  Their contents are unknown.
 
 No write test was made. Listings and per-file results stay on the Dell under `~/inf16-evidence/nas-2026-12-08/`
 (mode 600). Figures here are decimal GB.
@@ -86,7 +92,8 @@ No write test was made. Listings and per-file results stay on the Dell under `~/
 | `torrents` (V1) | 198.3 GB | completed 187.6 GB, incomplete 10.7 GB |
 | `sabnzbd-downloads` (V1) | 13.8 GB | completed 4.8 GB, incomplete 9.0 GB |
 
-Within the personal shares, about 23.6 GB are same-name, same-size duplicates, nearly all inside `media2`.
+Within the personal shares, files sharing a name and size add up to about 23.6 GB, mostly inside `media2`.
+They are **not verified duplicates**, and no storage is assumed reclaimable from them.
 
 **Plex hash validated.** The algorithm is SHA-1 over the decimal size plus the SHA-1s of the first and
 last 64 KiB. It equals the stored hash for 8 of 8 files indexed by the host Plex 1.18.8 (13 MB to 8 GB,
@@ -94,15 +101,22 @@ from three libraries).
 
 **Failing-disk entries against the NAS:**
 
-| Plex library | Strong probable (size + sampled hash) | Weak probable (size only) | Potentially unique (no size match) |
+| Plex library | Strong probable (size + sampled hash) | Weak probable (same size, hash differs) | No exact match on the readable shares |
 |---|---|---|---|
-| Photos, 13,399 files | 12,915 size-matched. Of 1,088 hash-checked, 1,030 match (100 of 100 ambiguous and 398 of 400 unique-size in a random sample, plus 532 of the first 588 in order) | At least 56 confirmed (same name and size, different content at head or tail). Estimated at 0.5–1 % of the size-matched | **484 files, 6.16 GB** (358 JPEG, 126 raw). 141 have a same-name file of another size on the NAS |
+| Photos, 13,399 files | 12,915 have an exact-size match. 1,088 were hash-checked and **1,030 matched (94.7 %)**: 498 of a random 500 (99.6 %), and 532 of the first 588 in library order (90.5 %) | 58 of the 1,088 checked (56 confirmed by reading the file whole). Across all 12,915 the count is unknown: the two subsets disagree, so no extrapolation is made | **484 files, 6.16 GB** (358 JPEG, **126 RAW**) |
 | Other Videos, 10 files, 86.7 GB | **10 of 10** (`media2` folder C) | — | — |
-| Library 10, 20 files, 76.8 GB | — | — | **20 of 20** on the readable shares. `camera`, `homes` and `surveillance` were not readable |
+| Library 10, 20 files, 76.8 GB | — | — | **20 of 20** |
+
+**The 484 photos are potentially missing originals, not confirmed missing photographs:**
+- **141** have a same-name file of another size on the NAS, probably an edited or resized version. The
+  original may be missing while a derivative exists.
+- **343** have no same-name file on the readable shares.
+- **126 are RAW camera files** (the rest are JPEG). A RAW original cannot be recreated from a JPEG.
+- None can be confirmed missing: `camera`, `homes` and `Photos` could not be fully read.
 
 How these compare with what was already known:
 - The 484 photos reproduce the 2026-09-27 figure ("about 480 / 6 GB").
-- Library 10's 76.8 GB matches the reported "77 GB".
+- Library 10's 76.8 GB matches the reported "77 GB". Whether it is personal is the owner's call.
 - About 1.5 TB of the failing disk was never indexed and stays unresolved.
 - A full hash pass over all 12,915 size-matched photos was stopped as disproportionate: about 6 hours at the
   observed read rate.
@@ -112,28 +126,57 @@ How these compare with what was already known:
 | Direction | Source (owner to confirm) | Needed, with about 15 % for versions and growth | Destination free | Fits? |
 |---|---|---|---|---|
 | V1 to V2 | `Vio Data` + `costeadata` (+ `Books`) = 30–56 GB | 35–65 GB | about 265 GB | **Yes** |
-| V2 to V1 | `media2` folders A + C, less duplicates = about 522 GB (folder B excluded unless personal) | about 600 GB | about 427 GB, already under a DSM space warning | **No**: short about 175 GB, or about 525 GB if 350 GB is kept free for downloads |
+| V2 to V1 | `media2` folders A + C = 545.7 GB (folder B excluded unless personal; no duplicate saving assumed) | about 630 GB | about 427 GB, already under a DSM space warning | **No** |
 
-Reclaimable on V1 (owner decision; nothing deleted):
+DSM's free figures are binary units (397.7 GiB and 246.7 GiB); this table converts them to decimal GB.
+
+**To reclaim on V1 before the V2 to V1 backup** (Volume 1 is 7 TB):
+
+| Headroom left on V1 after the backup | Reclaim needed |
+|---|---|
+| None (fits, not acceptable to operate) | about 200 GB |
+| 350 GB (about 5 %; room for active downloads) | **about 550 GB** (recommended minimum) |
+| 700 GB (about 10 %; comfortable for Btrfs and growth) | about 900 GB |
+
+Where space could come from (owner decision; nothing deleted):
 - Incomplete downloads: about 19.7 GB.
-- Completed torrents: 187.6 GB. Of that, 146 GB have a same-size file in `media`, which frees space only if
+- Completed torrents: 187.6 GB. Of that, 146 GB have a same-size file in `media`, so they free space only if
   they are copies, not hard links.
-- Replaceable movies and TV: 6.8 TB in total.
+- Replaceable movies and TV: 6.8 TB in total. 550 GB is about 8 % of it.
 
 ## 5. Classification rules
 
 | Class | Rule | Now |
 |---|---|---|
 | **Verified copy** | Whole-file identity proven. Not reachable without reading the failing disk; the Plex hash samples only 128 KiB | 0 |
-| **Probable copy (strong)** | Same exact size and the validated sampled Plex hash matches | Photos: 12,915 size-matched, about 99 % of them strong by sample; Other Videos: 10 of 10 |
-| **Probable copy (weak)** | Same exact size and type, hash not matched or not validated | Photos: at least 56 confirmed, estimated 60–130 |
-| **Potentially unique** | In the Plex records, no healthy-storage match | Photos: 484 (6.16 GB); library 10: 20 files (76.8 GB), personal or not is the owner's call |
+| **Probable copy (strong)** | Same exact size and the validated sampled Plex hash matches | Photos: 1,030 confirmed of 1,088 checked; the other 11,827 size-matched photos are unchecked. Other Videos: 10 of 10 |
+| **Probable copy (weak)** | Same exact size and type; hash differs or unchecked | Photos: 58 with a differing hash, plus the 11,827 unchecked |
+| **Potentially missing** | In the Plex records, no exact match on the readable shares | Photos: 484 (6.16 GB, 126 RAW); library 10: 20 files (76.8 GB) |
 | **Unresolved** | Not in any record | About 1.5 TB of the disk that Plex never indexed |
 
-The absence of a record never proves the absence of unique data.
+Neither the absence of a record nor an empty or denied listing proves the absence of unique data.
 
 ## 6. Access (done)
 
-Read-only account `inf16-ro`, created by the owner 2026-12-08; credentials in a mode-600 file on the Dell,
-used only by `smbclient`, never printed or committed. Disable the account and delete the file when
-discovery is closed.
+Read-only account `inf16-ro`, created by the owner 2026-12-08. Its credentials are in a mode-600 file on the
+Dell, used only by `smbclient`, and never printed or committed. When discovery is closed, disable the
+account and delete the file.
+
+## 7. Volume 1 to Volume 2 backup, prepared for approval
+
+| | |
+|---|---|
+| **Tool** | Hyper Backup (Synology package; not installed today), task type *Local folder & USB*, multi-version backup (the default format) |
+| **Destination** | A new shared folder on Volume 2, for example `backup-v1` (owner creates it at execution) |
+| **Sources** | `Vio Data`, `costeadata`; `Books` if the owner wants it. Excluded: `media`, `torrents`, `sabnzbd-downloads`, `PlexMediaServer`, `docker` |
+| **Size** | 30–56 GB now, about 65 GB at most with versions; Volume 2 keeps about 200 GB free |
+| **Schedule** | Daily, at night |
+| **Retention** | Smart Recycle, at most 30 versions; integrity check monthly |
+| **Encryption** | Off (same enclosure, simpler restore). Compression on |
+| **Notifications** | DSM notification on failure |
+| **Validation** | First run completes; one file restored to a temporary folder and compared; first integrity check passes |
+| **Rollback** | Delete the task and the `backup-v1` folder. Sources are only read |
+| **Not covered** | Theft, fire, power or enclosure failure, or an admin-level mistake: this protects against one disk failing |
+
+The V2 to V1 task uses the same settings, with destination `backup-v2` on Volume 1, sources `media2`
+folders A and C, and `backup-v1` excluded. It waits for the reclaim in §4. Snapshots are optional.
