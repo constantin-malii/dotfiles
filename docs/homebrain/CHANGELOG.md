@@ -3,10 +3,10 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
-## 2026-12-09 — Jellyfin trial on the Synology (native package; NAS-only, outside the HA-08 gate)
+## 2026-12-09 — Jellyfin + Tailscale remote media on the Synology (native package; NAS-only, outside the HA-08 gate)
 
-> Jellyfin runs on the DS224+ next to Plex, as a trial for local playback first and Tailscale remote
-> access second. Plex, the *arr apps and the download clients are unchanged. Rollback: stop or uninstall
+> Jellyfin runs on the DS224+ next to Plex, and **remote playback over Tailscale was validated by the owner
+> on 2026-12-09**. Plex stays until Jellyfin has proven itself in household use. Plex, the *arr apps and the download clients are unchanged. Rollback: stop or uninstall
 > the Jellyfin package in Package Center; the media is only ever read.
 
 - **Installed by the owner:** the SynoCommunity package (not Docker), endpoint `http://192.168.1.83:8096`,
@@ -51,6 +51,18 @@ design live in the per-topic docs; this log is for discrete operational changes.
     RAM is the suspected limit; a Resource Monitor reading is needed to confirm it.
   - No-write check: 53 sampled media folders (movies and seasons) were unchanged after the scan (names
     hashed, count of sidecar-type files the same).
+- **Tailscale and remote validation (owner, 2026-12-09):**
+  - Tailscale on the NAS was upgraded to 1.106.4, with key expiry disabled for the NAS.
+  - The tailnet access policy allows only TCP 8096 to the NAS.
+  - An Android phone connected and played a movie remotely through Jellyfin.
+  - DSM and Plex were **not** reachable at the tested Tailscale addresses.
+  - No port forwarding, new hardware or subscription.
+- **Still open (Jellyfin only):**
+  - Metadata covers 22 of 657 movies; the scan was cancelled to protect Plex.
+  - `TV Shows` has no folder yet.
+  - The only account is the admin, `costea`; household use needs a non-admin user.
+  - Hardware transcoding is still off.
+  - Resource Monitor figures are not recorded yet.
 - **Validation (owner, after the permission step):**
   - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
   - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.

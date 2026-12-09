@@ -241,8 +241,13 @@ replacement. Retiring Plex immediately is a non-goal (§12). The intake's motiva
 new subscription, rests on Plex's remote-streaming terms; those changed in 2025 per public reporting (**[Unverified]**: no source was checked in this review)
 and must be **re-verified** during discovery rather than assumed.
 
-**Trial deployed 2026-12-09** on the Synology as the native SynoCommunity package, alongside Plex. The
-settings and owner steps are in `CHANGELOG.md` (2026-12-09).
+**Implemented 2026-12-09 and validated by the owner:**
+- Jellyfin runs on the Synology as the native SynoCommunity package, alongside Plex.
+- Remote access is over Tailscale on the NAS; the tailnet policy allows only TCP 8096.
+- Remote playback works on an Android phone; DSM and Plex are not reachable over Tailscale.
+- No new hardware or subscription.
+
+Plex stays until Jellyfin has proven itself in household use. Details are in `CHANGELOG.md` (2026-12-09).
 
 ---
 
