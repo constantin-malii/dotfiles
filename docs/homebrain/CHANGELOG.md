@@ -39,6 +39,18 @@ design live in the per-topic docs; this log is for discrete operational changes.
   - Proof it works: a forced lower-quality stream shows a VAAPI transcode in the playback info.
   - Not verified: whether `sc-jellyfin` can open the render device, and HDR → SDR tone mapping
     (expected to be too heavy or unsupported).
+- **Access granted and first scan (2026-12-09):**
+  - The owner gave `sc-jellyfin` read-only access to `media`. Jellyfin now reads `movies` (587 folders) and
+    `tvshows` (78); `movies-private`, `music` and the recycle folders are not added.
+  - `Movies` got its folder and a scan; `TV Shows` waits, so only one library scans at a time.
+  - Item discovery was quick (657 movie items). But fetching metadata stalled Jellyfin's API for 30 s or more
+    and slowed Plex to answer in 4–20 s instead of under 1 s.
+  - Jellyfin's scan, metadata and image workers were cut to 1 (they had been on automatic). The scan resumed
+    with a guard that cancels it if Plex stays slow.
+  - Even so, metadata advances at under one movie a minute and Plex still has brief spikes. The NAS's 2 GB of
+    RAM is the suspected limit; a Resource Monitor reading is needed to confirm it.
+  - No-write check: 53 sampled media folders (movies and seasons) were unchanged after the scan (names
+    hashed, count of sidecar-type files the same).
 - **Validation (owner, after the permission step):**
   - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
   - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.
