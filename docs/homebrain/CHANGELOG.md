@@ -3,6 +3,108 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-09 — Jellyfin + Tailscale remote media on the Synology (native package; NAS-only, outside the HA-08 gate)
+
+> Jellyfin runs on the DS224+ next to Plex, and **remote playback over Tailscale was validated by the owner
+> on 2026-12-09**. Plex stays until Jellyfin has proven itself in household use. Plex, the *arr apps and the download clients are unchanged. Rollback: stop or uninstall
+> the Jellyfin package in Package Center; the media is only ever read.
+
+- **Installed by the owner:** the SynoCommunity package (not Docker), endpoint `http://192.168.1.83:8096`,
+  server version 12.4.0, transcoder from the `ffmpeg8` package. The service runs as the DSM system user
+  `sc-jellyfin`. Data, cache and transcode temp live under `/volume1/@appdata/jellyfin` (Volume 1).
+  The Jellyfin admin account is `costea`. An admin API key is held on the Dell at `~/.jellyfin-api.key`
+  (mode 600; never in the repo).
+- **Native package kept, not the planned Docker container.** It needs no Docker layer or device mapping
+  and runs as its own DSM user. What it gives up is the container's 1 GB memory cap, so memory is watched
+  in Resource Monitor instead (validation below). No concrete limitation justifies migrating.
+- **Libraries created 2026-12-09 through the API:** `Movies` (movies) and `TV Shows` (tvshows), with no
+  folders yet. Jellyfin rejects `/volume1/media/movies` and `/volume1/media/tvshows` with "The specified
+  path does not exist" because `sc-jellyfin` has no permission on the `media` share. **Owner DSM step:**
+  Control Panel → Shared Folder → `media` → Edit → Permissions → *System internal user* → `sc-jellyfin`
+  → **Read only**. No other share. Once granted, the two folders are added and a scan runs.
+- **Low-resource, no-write library settings** (both libraries):
+  - **Never write into the media folders:** NFO savers off, local metadata saving off, and
+    subtitles, lyrics and trickplay are kept with Jellyfin's data, not beside the media. Read-only
+    share permission enforces the same thing.
+  - **Heavy extraction off:** chapter-image extraction, trickplay generation and LUFS (audio
+    normalisation) scans are off.
+  - **Scanning:** real-time folder monitoring off, so the scheduled scan every 12 h picks up new files.
+    Automatic metadata refresh off.
+  - **Metadata source:** TMDb/OMDb stay on; artwork is cached under `@appdata`.
+- **Hardware transcoding: feasible, not enabled.** The J4125 (UHD 600) can decode H.264, HEVC 8/10-bit
+  and VP9, and encode H.264 and HEVC. Jellyfin sees `/dev/dri/renderD128` and has VAAPI preselected,
+  but acceleration is `none`. Enable it only after the direct-play baseline passes:
+  - Settings: VAAPI on `renderD128`; decode h264, hevc, hevc 10-bit, vp9, mpeg2, vc1; H.264 encode
+    only; tone mapping off.
+  - Proof it works: a forced lower-quality stream shows a VAAPI transcode in the playback info.
+  - Not verified: whether `sc-jellyfin` can open the render device, and HDR → SDR tone mapping
+    (expected to be too heavy or unsupported).
+- **Access granted and first scan (2026-12-09):**
+  - The owner gave `sc-jellyfin` read-only access to `media`. Jellyfin now reads `movies` (587 folders) and
+    `tvshows` (78); `movies-private`, `music` and the recycle folders are not added.
+  - `Movies` got its folder and a scan; `TV Shows` waits, so only one library scans at a time.
+  - Item discovery was quick (657 movie items). But fetching metadata stalled Jellyfin's API for 30 s or more
+    and slowed Plex to answer in 4–20 s instead of under 1 s.
+  - Jellyfin's scan, metadata and image workers were cut to 1 (they had been on automatic). The scan resumed
+    with a guard that cancels it if Plex stays slow.
+  - Even so, metadata advances at under one movie a minute and Plex still has brief spikes. The NAS's 2 GB of
+    RAM is the suspected limit; a Resource Monitor reading is needed to confirm it.
+  - No-write check: 53 sampled media folders (movies and seasons) were unchanged after the scan (names
+    hashed, count of sidecar-type files the same).
+- **Tailscale and remote validation (owner, 2026-12-09):**
+  - Tailscale on the NAS was upgraded to 1.106.4, with key expiry disabled for the NAS.
+  - The tailnet access policy allows only TCP 8096 to the NAS.
+  - An Android phone connected and played a movie remotely through Jellyfin.
+  - DSM and Plex were **not** reachable at the tested Tailscale addresses.
+  - No port forwarding, new hardware or subscription.
+- **Optimization (2026-12-09, owner-approved):**
+  - **Nightly indexing:** the *Scan Media Library* task now has a single daily trigger at 00:00 (NAS local
+    time) with a 2 h 30 min runtime limit. The 12-hour interval trigger was removed. This keeps the scan clear
+    of the 03:00 Hyper Backup and the Sunday 05:00 integrity check.
+  - **Runtime limit tested:** a 4-minute test window started on time, was cancelled at the limit, and had
+    stopped by 7.7 min. That wind-down is why the nightly limit is 2 h 30 min rather than 2 h 45 min.
+  - **Thumbnails stay off:** the trickplay and chapter-image tasks have no triggers, and their library
+    options stay off.
+  - **Concurrency:** scan, metadata and image workers stay at 1.
+  - **`TV Shows`:** gets its folder once movie metadata is largely complete. At 2026-12-09, 22 of 657 movies
+    had metadata.
+  - **Household account `family`:** not an administrator; playback, remote access and transcoding allowed;
+    media deletion, collection, subtitle and remote-control management off; hidden from the login screen.
+    It was created with a random password nobody holds; the owner sets the real one in the dashboard.
+  - **Hardware transcoding (VAAPI, `/dev/dri/renderD128`): enabled after a controlled trial.**
+    - Settings: decode h264, hevc (incl. 10-bit), mpeg2video, vc1, vp8, vp9; H.264 hardware encoding;
+      HEVC/AV1 encoding off; tone mapping off.
+    - `sc-jellyfin` opens the render device; the `ffmpeg8` build runs VAAPI decode → `scale_vaapi` →
+      `h264_vaapi` entirely on the GPU.
+    - Direct-stream baseline: the original file was served at 161 Mbps over the LAN.
+    - Forced 1 Mbps transcodes, run one at a time:
+      - H.264 1080p: 7.5× real time, first segment after 8 s, Plex answered in 0.0 s.
+      - VC-1 1080p: 5.5×.
+      - HEVC 10-bit 1080p: 1.6×, first segment after 20 s, Plex 1.9 s.
+      - HEVC 2160p SDR: 1.2×, first segment after 40 s, Plex 1.1 s.
+    - 4K HDR was not tested; with tone mapping off it would play with washed-out colours.
+    - Rollback: restore the pre-trial encoding settings (backup on the Dell under `~/jf/`), or set hardware
+      acceleration to *None*.
+  - **Trial incidents:**
+    - The first runs were invalid, caused by the test harness: its client profile had no subtitle delivery, so
+      Jellyfin burned subtitles in. That forces software rendering, made slower by `Fontconfig error: No
+      writable cache directories`, and ran at 0.26×.
+    - A test whose SSH session dropped kept running alongside its retest. Plex then took up to 12–30 s to respond.
+    - Both times the settings were reverted immediately and Plex recovered within a minute. The clean retest
+      above ran with remote time limits.
+  - **Known limits:**
+    - Burned-in subtitles (image or styled subtitles, or a client that can't render subtitles itself) fall back
+      to slow software rendering. Prefer clients that show subtitles themselves.
+    - A 4K HEVC transcode leaves little headroom, about one stream. Direct play stays the norm.
+  - **Resource figures:** the owner is collecting DSM memory, swap and CPU readings during playback and
+    indexing. No hardware purchase unless those show a need.
+- **Validation (owner, after the permission step):**
+  - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
+  - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.
+    The NAS has 2 GB shared with Plex and the *arr apps; sustained swap use or Plex slowing down is a
+    stop signal.
+  - **Tailscale only after local play passes.**
+
 ## 2026-09-29 — MR-08c resolver deploy: the queue survives a spoken reply (+ MR-08e miss log)
 
 > Voice replies during music no longer cut a playlist to one song: the reply clip is inserted into the Music
