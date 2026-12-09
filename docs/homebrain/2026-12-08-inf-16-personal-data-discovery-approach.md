@@ -53,8 +53,10 @@ What it records under the failing disk's path (counts and sizes only):
 | Other Videos | 10 | 86.7 GB | MP4, AVI | 2016–2021 |
 | Library 10 | 20 | 76.8 GB | MKV, MP4, AVI | 2024 |
 
-- Every entry has a 40-hex-character hash. **Whether it is a SHA-1 of the whole file is unverified**: one
-  targeted test settles it (§3, D2).
+- Every entry has a 40-hex-character hash. Community analysis (Plex forum, 2025, not Plex documentation)
+  describes it as a SHA-1 over the file size plus SHA-1s of the first and last 64 KiB, **not** the whole
+  file. Not yet validated for this Plex version (1.18.8); no file it indexed is readable on healthy storage
+  without NAS access (§3, D2). Even when validated, a match is a strong candidate, not proof of identity.
 - Movies, TV and Training were indexed from `/mnt/nas/...`, not from the failing disk.
 - The disk was recorded as 94 % full (about 1.7 TB). **About 1.5 TB of it is not in Plex** and cannot be
   assessed from this evidence.
@@ -67,8 +69,8 @@ What it records under the failing disk's path (counts and sizes only):
 | # | Step | How | Needs |
 |---|---|---|---|
 | D1 | **Size the personal folders on both volumes** | `smbclient` from the Dell (installed; no mount, no install): directory sizes and file counts per folder | **NAS read access** (§5) |
-| D2 | **Test the Plex hash** | Pick one NAS file that the host Plex indexed under `/mnt/nas`; SHA-1 it over SMB; compare | NAS read access |
-| D3 | **Find copies of the failing-disk photos and videos** | Match the Plex records against D1 by exact size and date; then, only for those candidates, SHA-1 over SMB and compare with the Plex hash (if D2 confirms it) | NAS read access |
+| D2 | **Validate the Plex hash** | For several NAS files of different sizes that the host Plex indexed under `/mnt/nas`, compute the sampled hash (reads 128 KiB per file) and compare | NAS read access |
+| D3 | **Find copies of the failing-disk photos and videos** | Match the Plex records against the NAS by exact size; for those candidates only, compute the sampled hash and compare (if D2 validates it) | NAS read access |
 | D4 | **App-state sizes** | Sizes of HA backups, *arr backup folders, custom app config | NAS read access |
 
 No exhaustive checksum scan; checksums only for candidates. Results carry counts and sizes; file names
@@ -78,8 +80,9 @@ stay on the Dell under `~/inf16-evidence/`, never in the repo.
 
 | Class | Rule | Now |
 |---|---|---|
-| **Verified copy** | Plex hash equals a SHA-1 computed on healthy storage (needs D2 to confirm the hash scheme) | 0 (not yet tested) |
-| **Probable copy** | Same exact size and date and type on healthy storage | 0 (NAS not yet read) |
+| **Verified copy** | Whole-file identity proven. Not reachable without reading the failing disk; the Plex hash samples only 128 KiB | 0 |
+| **Probable copy (strong)** | Same exact size and the validated sampled Plex hash matches | 0 (NAS not yet read) |
+| **Probable copy (weak)** | Same exact size and type, hash not matched or not validated | 0 (NAS not yet read) |
 | **Potentially unique** | In the Plex records, no healthy-storage match | Pending D3; the 2026-09-27 report puts about 480 photos and about 77 GB of video here |
 | **Unresolved** | Not in any record | About 1.5 TB of the disk that Plex never indexed, plus everything above until D3 runs |
 
