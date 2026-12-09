@@ -25,6 +25,7 @@ environment.
 | P5 | Monitor and keyboard at the Dell | Connected |
 | P6 | A window of about 12 hours when HA, voice and ceiling audio can be down, and the household told | Agreed |
 | P7 | This checklist printed or on another screen | — |
+| P8 | **Baseline recorded** just before §3 step 1: the health check in `runbooks/quick-connect-and-health-check.md`, plus the state of `cover.msg100_7982_garage_door`, the HomeKit Controller entry `MSG100-7982`, and whether `ip maddr show dev macvtap0` lists `01:00:5e:00:00:fb` | Written down with the time |
 
 ## 2. Identifiers (filled in during preflight, §4)
 
@@ -144,7 +145,16 @@ short, take the checksum afterwards on the other machine (§10) before anything 
    `/command` answering, ceiling audio plays, satellite responds. The resolver's cold-boot bind race was
    fixed (`plans/2026-07-01-command-bind-retry-bugfix.md`); if `/command` is not up, the runbook covers it.
 5. Check that the `HA-08` garage pieces that were live before are back (state check).
-6. Release the gate back to `HA-08` (register PR).
+6. **Compare with the P8 baseline, not with an ideal state.** The window is closed when everything is back
+   to its baseline state. Fixing what was already degraded before the window is not part of it.
+   - The garage door has been `unavailable` since 2026-11-30, when the Meross dropped off the network
+     (`2026-12-08-ha-08-checkpoint.md` §6). If it is still unavailable at baseline, it being unavailable
+     afterwards is not a restoration failure; fixing it stays with `HA-08` and `INF-10`.
+   - If the door was available at baseline **and** `macvtap0` listed `01:00:5e:00:00:fb`, the reboot has
+     removed that entry (it is not persistent until `INF-10`). Re-adding it is then part of restoration:
+     `sudo ip maddr add 01:00:5e:00:00:fb dev macvtap0`, then check that the HomeKit Controller entry is
+     loaded and the door is no longer `unavailable`.
+7. Release the gate back to `HA-08` (register PR).
 
 ## 9. Rollback
 
