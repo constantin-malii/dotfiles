@@ -125,7 +125,9 @@ These are recorded as significant infrastructure risks. No remediation is approv
    - **NAS capacity and redundancy improvements** (Volume 1 nearly full, no RAID): storage modernization,
      after the backup exists, and coordinated with `INI-001` if discovery is authorized.
 3. **Registered 2026-12-08:** the backup work is `INF-16`. Capacity and redundancy wait under `INI-001`
-   (§5). No new initiative. Setting up a backup is not approved by either.
+   (§5). No new initiative. Setting up a backup is not approved by either. The owner then set its scope
+   (personal photos, videos and documents; app state evaluated separately; replaceable media excluded) and
+   asked for discovery first: `2026-12-08-inf-16-personal-data-discovery-approach.md`.
 
 ## 7. Closure
 
