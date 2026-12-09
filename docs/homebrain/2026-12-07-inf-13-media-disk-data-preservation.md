@@ -92,7 +92,8 @@ read-only check and not yet in the repo docs; **[Unverified]** = assumed or unkn
    full device size in bytes as reported by the device (§2), plus the map file, plus room for a working
    copy and the extracted files where those go to the same place. Do not size from "1.8 TB" or "2 TB".
    The host SSD (about 15 GB free at the last probe) cannot hold the image, and neither can the source
-   disk. The NAS's free capacity and redundancy are **unknown** (`INI-001` C7; `INF-14` measures them).
+   disk. **`INF-14` (2026-12-08):** neither NAS volume can hold the image (Volume 1 397.7 GB free,
+   Volume 2 246.7 GB free), and both are single-disk volumes without redundancy.
    If the NAS is used, checking its free capacity is part of this item and does not wait for `INF-14`.
    That check is read-only NAS access, so it needs owner approval or is done by the owner (A2).
 6. **Two independent physical destinations.** A single copy on a volume whose redundancy is unverified
@@ -247,7 +248,7 @@ chosen, record it in the §10 register by the claiming PR. Least preferred.
 | Item | Relationship |
 |---|---|
 | `INI-001` modular home platform | **Separate, and not a dependency.** `INI-001` recorded the problem (C6, §4.3, §9). This item carries it. Platform discovery must not delay it |
-| `INF-14` NAS redundancy and backup coverage | Informs where the copies can safely go and whether NAS disks count as independent (constraint 6). **Not a prerequisite.** The capacity check needed for A2 is done here |
+| `INF-14` NAS redundancy and backup coverage | Informs where the copies can safely go and whether NAS disks count as independent (constraint 6). **Not a prerequisite.** The capacity check needed for A2 is done here. **Done 2026-12-08:** Volume 2 (its own drive) is the conditional copy-2 candidate; no volume holds the image (`2026-12-08-inf-14-nas-redundancy-backup-findings.md` §4) |
 | `INF-05` HAOS upgrade / host modernization | Bound by the protective rule (§8.1). Scope otherwise unchanged |
 | `INF-06` Lidarr auto-sync / Beets / Plex Music | Its older host-library framing pointed at this disk. No action on `sda` comes from it. Scope unchanged |
 | `INF-07` companion backup target | Its target choice may reuse a destination chosen here. Scope unchanged |

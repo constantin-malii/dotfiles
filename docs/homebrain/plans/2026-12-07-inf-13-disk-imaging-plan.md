@@ -1,8 +1,8 @@
 # INF-13 — Disk Imaging Execution Plan (A5) — DRAFT
 
 > ⛔ **Draft for review. Not approved, and nothing in it may be run.** It needs A2 (destinations),
-> A4 (gate transfer from `HA-08`) and A5 (this plan) approved first. The `INF-14` NAS findings fill
-> in §7. Definition: `2026-12-07-inf-13-media-disk-data-preservation.md`. Option choice and sizing:
+> A4 (gate transfer from `HA-08`) and A5 (this plan) approved first. The `INF-14` NAS findings
+> (2026-12-08) set the conditional copy-2 destination in §10. Definition: `2026-12-07-inf-13-media-disk-data-preservation.md`. Option choice and sizing:
 > `2026-12-07-inf-13-a2-a3-recommendation.md`.
 
 **Shape:** one planned maintenance window of about 12 hours. The Dell boots from a SystemRescue USB stick
@@ -183,8 +183,19 @@ mkdir -p /mnt/img && mount -o ro,noload "${LOOP}" /mnt/img || mount -o ro,noload
   list → `debugfs` `icheck`/`ncheck` on the image), keep that list on the destination drive only, and
   the owner opens a sample of the rest.
 - **V5:** hash-compare against NAS copies, reporting counts only.
-- **Copy 2 / V7:** copy `recovered/` and `recovered.sha256` to the second device (NAS volume per
-  `INF-14`, pending), then `sha256sum -c recovered.sha256` there.
+- **Copy 2 / V7:** copy `recovered/` and `recovered.sha256` to the second device, then
+  `sha256sum -c recovered.sha256` there. **Candidate destination: NAS Volume 2** (`INF-14`, 2026-12-08:
+  its own physical drive, single-disk JBOD, 246.7 GB free then). Use it only if all of these hold:
+  - the recovered set's actual size (V4) fits Volume 2's free space **measured at execution time**,
+    with margin (about 83 GB reported);
+  - a destination folder with suitable permissions exists. Creating one is a NAS change for the owner;
+    this plan does not make it;
+  - every file passes `sha256sum -c` on the NAS copy.
+
+  If any fails, copy 2 goes to another physical device the owner provides; no fallback is chosen yet.
+  Neither NAS volume can hold the image (about 2.0 TB): the image stays on the external drive only.
+  Volume 2 has no redundancy, so copy 2 there is one copy, not a protected one (definition
+  constraint 6 is met because copy 1 is outside the NAS).
 - **V8:** `CHANGELOG.md` entry with figures only, no file names.
 
 **Privacy throughout:** file names and contents stay on the destination drive and with the owner. Reports
@@ -192,7 +203,8 @@ carry counts, sizes, percentages and checksums only.
 
 ## 11. Open items before approval
 
-- `INF-14` NAS findings → copy-2 destination.
+- Copy-2 destination: NAS Volume 2 is the conditional candidate (`INF-14`, 2026-12-08, §10). Owner to
+  confirm the destination folder and its permissions; free space is re-measured at execution time.
 - A2 → which destination drive.
 - Confirm on the stick that `ddrescue`, `smartctl`, `debugfs` and PhotoRec are present (`which ...`), and
   re-read the ddrescue options in `ddrescue --help`.
