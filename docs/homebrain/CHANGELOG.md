@@ -102,8 +102,9 @@ design live in the per-topic docs; this log is for discrete operational changes.
   - **Movies:** every playable file is indexed. 653 playable entries on disk (578 folders plus 75 loose
     files) gave 657 Jellyfin entries, because 4 folders hold two films. Nine folders have no playable film:
     4 empty, 4 with images only, 1 with a sample clip only.
-  - **Metadata is the gap:** 23 of 657 have TMDb data and 24 have a poster. The rest show filename titles
-    without artwork, which is why the library looks incomplete. It fills in at the nightly scan.
+  - **Processing is the gap:** 23 of 657 have TMDb data. Users can browse only 26, the same for the admin.
+    The other 631 are in the database but stay hidden from users until the nightly scan has processed them.
+    That is why movies look missing on the TV.
   - **TV Shows:** `/volume1/media/tvshows` (78 series folders) added without a scan. It is indexed by the
     same 00:00 nightly scan.
   - **Both libraries fetch only from TMDb:** OMDb, *Embedded Image Extractor* and *Screen Grabber* are off,
@@ -120,6 +121,17 @@ design live in the per-topic docs; this log is for discrete operational changes.
     - Household playback was direct stream (video copied, audio converted). Nothing was hardware-transcoded
       or burned in, and no server errors were logged beyond dropped client connections.
     - One playback-time extraction of embedded subtitles took about 21 minutes. It reads the whole file.
+- **Household accounts (2026-12-09):**
+  - New non-admin accounts `viorica` and `kids`; `family` is kept.
+  - None can delete media, manage collections or subtitles, control other users' sessions or share
+    publicly.
+  - Each account keeps its own watch history, favourites and resume points.
+  - `viorica` and `family`: all libraries, remote access, transcoding.
+  - `kids`: all libraries at PG / TV-PG / C8 and below. Unrated items of every type are blocked, so items
+    still without metadata stay hidden. LAN only, no downloads.
+  - The household profiles show on the LAN login screen; the admin stays hidden.
+  - Each account was created with a random password nobody knows. The owner sets real passwords in the
+    dashboard.
 - **Validation (owner, after the permission step):**
   - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
   - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.
