@@ -57,12 +57,47 @@ design live in the per-topic docs; this log is for discrete operational changes.
   - An Android phone connected and played a movie remotely through Jellyfin.
   - DSM and Plex were **not** reachable at the tested Tailscale addresses.
   - No port forwarding, new hardware or subscription.
-- **Still open (Jellyfin only):**
-  - Metadata covers 22 of 657 movies; the scan was cancelled to protect Plex.
-  - `TV Shows` has no folder yet.
-  - The only account is the admin, `costea`; household use needs a non-admin user.
-  - Hardware transcoding is still off.
-  - Resource Monitor figures are not recorded yet.
+- **Optimization (2026-12-09, owner-approved):**
+  - **Nightly indexing:** the *Scan Media Library* task now has a single daily trigger at 00:00 (NAS local
+    time) with a 2 h 30 min runtime limit. The 12-hour interval trigger was removed. This keeps the scan clear
+    of the 03:00 Hyper Backup and the Sunday 05:00 integrity check.
+  - **Runtime limit tested:** a 4-minute test window started on time, was cancelled at the limit, and had
+    stopped by 7.7 min. That wind-down is why the nightly limit is 2 h 30 min rather than 2 h 45 min.
+  - **Thumbnails stay off:** the trickplay and chapter-image tasks have no triggers, and their library
+    options stay off.
+  - **Concurrency:** scan, metadata and image workers stay at 1.
+  - **`TV Shows`:** gets its folder once movie metadata is largely complete. At 2026-12-09, 22 of 657 movies
+    had metadata.
+  - **Household account `family`:** not an administrator; playback, remote access and transcoding allowed;
+    media deletion, collection, subtitle and remote-control management off; hidden from the login screen.
+    It was created with a random password nobody holds; the owner sets the real one in the dashboard.
+  - **Hardware transcoding (VAAPI, `/dev/dri/renderD128`): enabled after a controlled trial.**
+    - Settings: decode h264, hevc (incl. 10-bit), mpeg2video, vc1, vp8, vp9; H.264 hardware encoding;
+      HEVC/AV1 encoding off; tone mapping off.
+    - `sc-jellyfin` opens the render device; the `ffmpeg8` build runs VAAPI decode → `scale_vaapi` →
+      `h264_vaapi` entirely on the GPU.
+    - Direct-stream baseline: the original file was served at 161 Mbps over the LAN.
+    - Forced 1 Mbps transcodes, run one at a time:
+      - H.264 1080p: 7.5× real time, first segment after 8 s, Plex answered in 0.0 s.
+      - VC-1 1080p: 5.5×.
+      - HEVC 10-bit 1080p: 1.6×, first segment after 20 s, Plex 1.9 s.
+      - HEVC 2160p SDR: 1.2×, first segment after 40 s, Plex 1.1 s.
+    - 4K HDR was not tested; with tone mapping off it would play with washed-out colours.
+    - Rollback: restore the pre-trial encoding settings (backup on the Dell under `~/jf/`), or set hardware
+      acceleration to *None*.
+  - **Trial incidents:**
+    - The first runs were invalid, caused by the test harness: its client profile had no subtitle delivery, so
+      Jellyfin burned subtitles in. That forces software rendering, made slower by `Fontconfig error: No
+      writable cache directories`, and ran at 0.26×.
+    - A test whose SSH session dropped kept running alongside its retest. Plex then took up to 12–30 s to respond.
+    - Both times the settings were reverted immediately and Plex recovered within a minute. The clean retest
+      above ran with remote time limits.
+  - **Known limits:**
+    - Burned-in subtitles (image or styled subtitles, or a client that can't render subtitles itself) fall back
+      to slow software rendering. Prefer clients that show subtitles themselves.
+    - A 4K HEVC transcode leaves little headroom, about one stream. Direct play stays the norm.
+  - **Resource figures:** the owner is collecting DSM memory, swap and CPU readings during playback and
+    indexing. No hardware purchase unless those show a need.
 - **Validation (owner, after the permission step):**
   - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
   - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.
