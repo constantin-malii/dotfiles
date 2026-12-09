@@ -102,6 +102,15 @@ These are recorded as significant infrastructure risks. No remediation is approv
 | `INF-07` Companion (PCL) backup target, local-only | The NAS is not a protected target on its own (no redundancy, no backup). Scope unchanged |
 | `INI-001` | Answers its open questions on NAS layout, disk models, free space and backup coverage (C7, §4, §10). Discovery stays deferred |
 | `INF-15` | Last-observed NAS facts reconciled in the `INI-001` and `INF-13` docs (dated, labelled) |
+| `INF-08` UPS + NUT resilience | Covers the host, router and network, not the NAS. The enclosure-power risk in §3 is not part of it; scope unchanged |
+
+**Against the risks in §3** (checked 2026-12-08, no duplicates created):
+
+| Risk | Existing item? | Outcome |
+|---|---|---|
+| No independent backup; no copy outside the enclosure | None. `INF-05` and `INF-07` *need* a backup target; neither backs up NAS data | **New item `INF-16`** |
+| No disk redundancy; Volume 1 nearly full | `INI-001` §5.1 already lists the redundancy layout, free capacity and off-box backups of the NAS as open points of the storage layer | Stays under `INI-001`, after `INF-16`. No new item |
+| Volume 2 never scrubbed | Same storage-layer scope | Stays under `INI-001`. No disk test is approved |
 
 ## 6. Proposals for the owner (not approved)
 
@@ -115,8 +124,8 @@ These are recorded as significant infrastructure risks. No remediation is approv
      Candidate only: no package is installed and no setup is approved.
    - **NAS capacity and redundancy improvements** (Volume 1 nearly full, no RAID): storage modernization,
      after the backup exists, and coordinated with `INI-001` if discovery is authorized.
-3. If the owner agrees, the backup work is registered as **one new `INF` item** at the next free ID.
-   Capacity and redundancy either become a second item or wait under `INI-001`. No new initiative.
+3. **Registered 2026-12-08:** the backup work is `INF-16`. Capacity and redundancy wait under `INI-001`
+   (§5). No new initiative. Setting up a backup is not approved by either.
 
 ## 7. Closure
 
