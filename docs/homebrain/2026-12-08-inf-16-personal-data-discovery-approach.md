@@ -4,7 +4,7 @@
 |---|---|
 | **Item** | `INF-16` phase 1: read-only discovery. Also answers `INF-13` V5 (are the failing disk's files copied elsewhere?) before any recovery or purchase decision |
 | **Infrastructure** | Two machines only: the Synology DS224+ and the Dell OptiPlex 9020 host. No other desktop exists (owner, 2026-12-08) |
-| **Authorized** | AP1 (owner, 2026-12-08): preserve and analyze the host Plex database. Done, §2. Everything else here is read-only |
+| **Authorized** | AP1 (Plex evidence, done §2), AP2/AP4 (read-only NAS discovery from the Dell, done §3), owner 2026-12-08 |
 | **Not authorized** | Purchases, backup setup, moving/renaming/deleting/deduplicating files, account or permission changes, disk recovery, any access to the failing disk, live configuration changes |
 
 ## 1. Scope (owner, 2026-12-08)
@@ -64,36 +64,76 @@ What it records under the failing disk's path (counts and sizes only):
   consistent in scale with a subset of the Photos library and with library 10 (76.8 GB). Which library the
   77 GB meant is for the owner to confirm.
 
-## 3. Remaining steps
+## 3. NAS discovery results (2026-12-08, read-only, account `inf16-ro`)
 
-| # | Step | How | Needs |
+Access:
+- **Readable:** `Books`, `costeadata`, `docker` (no files visible), `media`, `media2`, `Photos` (no files
+  visible), `sabnzbd-downloads`, `torrents`, `Vio Data`.
+- **Denied:** `camera`, `homes`, `PlexMediaServer`, `surveillance`.
+
+No write test was made. Listings and per-file results stay on the Dell under `~/inf16-evidence/nas-2026-12-08/`
+(mode 600). Figures here are decimal GB.
+
+| Share (volume) | Size | Content by type |
+|---|---|---|
+| `media2` (V2), folder A | 459.0 GB | 108,796 photos (355.9 GB), 2,563 videos (91.8 GB) |
+| `media2` (V2), folder B | 137.7 GB | 2,023 videos; size and count close to the host Plex "Training" library |
+| `media2` (V2), folder C | 86.7 GB | 10 videos: the failing disk's "Other Videos" (below) |
+| `Vio Data` (V1) | 17.0 GB | 298 videos (14.1 GB), other files |
+| `costeadata` (V1) | 12.5 GB | about 50,000 small files, mostly non-media |
+| `Books` (V1) | 26.1 GB | documents (20.5 GB), some audio and video |
+| `media` (V1) | 6,934 GB | movies 4,512 GB, TV 2,324 GB, a private movies folder 86.2 GB (11 files), music 11.6 GB |
+| `torrents` (V1) | 198.3 GB | completed 187.6 GB, incomplete 10.7 GB |
+| `sabnzbd-downloads` (V1) | 13.8 GB | completed 4.8 GB, incomplete 9.0 GB |
+
+Within the personal shares, about 23.6 GB are same-name, same-size duplicates, nearly all inside `media2`.
+
+**Plex hash validated.** The algorithm is SHA-1 over the decimal size plus the SHA-1s of the first and
+last 64 KiB. It equals the stored hash for 8 of 8 files indexed by the host Plex 1.18.8 (13 MB to 8 GB,
+from three libraries).
+
+**Failing-disk entries against the NAS:**
+
+| Plex library | Strong probable (size + sampled hash) | Weak probable (size only) | Potentially unique (no size match) |
 |---|---|---|---|
-| D1 | **Size the personal folders on both volumes** | `smbclient` from the Dell (installed; no mount, no install): directory sizes and file counts per folder | **NAS read access** (§5) |
-| D2 | **Validate the Plex hash** | For several NAS files of different sizes that the host Plex indexed under `/mnt/nas`, compute the sampled hash (reads 128 KiB per file) and compare | NAS read access |
-| D3 | **Find copies of the failing-disk photos and videos** | Match the Plex records against the NAS by exact size; for those candidates only, compute the sampled hash and compare (if D2 validates it) | NAS read access |
-| D4 | **App-state sizes** | Sizes of HA backups, *arr backup folders, custom app config | NAS read access |
+| Photos, 13,399 files | 12,915 size-matched. Of 1,088 hash-checked, 1,030 match (100 of 100 ambiguous and 398 of 400 unique-size in a random sample, plus 532 of the first 588 in order) | At least 56 confirmed (same name and size, different content at head or tail). Estimated at 0.5–1 % of the size-matched | **484 files, 6.16 GB** (358 JPEG, 126 raw). 141 have a same-name file of another size on the NAS |
+| Other Videos, 10 files, 86.7 GB | **10 of 10** (`media2` folder C) | — | — |
+| Library 10, 20 files, 76.8 GB | — | — | **20 of 20** on the readable shares. `camera`, `homes` and `surveillance` were not readable |
 
-No exhaustive checksum scan; checksums only for candidates. Results carry counts and sizes; file names
-stay on the Dell under `~/inf16-evidence/`, never in the repo.
+How these compare with what was already known:
+- The 484 photos reproduce the 2026-09-27 figure ("about 480 / 6 GB").
+- Library 10's 76.8 GB matches the reported "77 GB".
+- About 1.5 TB of the failing disk was never indexed and stays unresolved.
+- A full hash pass over all 12,915 size-matched photos was stopped as disproportionate: about 6 hours at the
+  observed read rate.
 
-## 4. Classification of the failing-disk data
+## 4. Capacity for cross-volume backup
+
+| Direction | Source (owner to confirm) | Needed, with about 15 % for versions and growth | Destination free | Fits? |
+|---|---|---|---|---|
+| V1 to V2 | `Vio Data` + `costeadata` (+ `Books`) = 30–56 GB | 35–65 GB | about 265 GB | **Yes** |
+| V2 to V1 | `media2` folders A + C, less duplicates = about 522 GB (folder B excluded unless personal) | about 600 GB | about 427 GB, already under a DSM space warning | **No**: short about 175 GB, or about 525 GB if 350 GB is kept free for downloads |
+
+Reclaimable on V1 (owner decision; nothing deleted):
+- Incomplete downloads: about 19.7 GB.
+- Completed torrents: 187.6 GB. Of that, 146 GB have a same-size file in `media`, which frees space only if
+  they are copies, not hard links.
+- Replaceable movies and TV: 6.8 TB in total.
+
+## 5. Classification rules
 
 | Class | Rule | Now |
 |---|---|---|
 | **Verified copy** | Whole-file identity proven. Not reachable without reading the failing disk; the Plex hash samples only 128 KiB | 0 |
-| **Probable copy (strong)** | Same exact size and the validated sampled Plex hash matches | 0 (NAS not yet read) |
-| **Probable copy (weak)** | Same exact size and type, hash not matched or not validated | 0 (NAS not yet read) |
-| **Potentially unique** | In the Plex records, no healthy-storage match | Pending D3; the 2026-09-27 report puts about 480 photos and about 77 GB of video here |
-| **Unresolved** | Not in any record | About 1.5 TB of the disk that Plex never indexed, plus everything above until D3 runs |
+| **Probable copy (strong)** | Same exact size and the validated sampled Plex hash matches | Photos: 12,915 size-matched, about 99 % of them strong by sample; Other Videos: 10 of 10 |
+| **Probable copy (weak)** | Same exact size and type, hash not matched or not validated | Photos: at least 56 confirmed, estimated 60–130 |
+| **Potentially unique** | In the Plex records, no healthy-storage match | Photos: 484 (6.16 GB); library 10: 20 files (76.8 GB), personal or not is the owner's call |
+| **Unresolved** | Not in any record | About 1.5 TB of the disk that Plex never indexed |
 
 The absence of a record never proves the absence of unique data.
 
-## 5. Access needed (owner)
+## 6. Access (done)
 
-**Read access to the NAS shares that hold personal data.** Existing access does not reach files: there is
-no NAS credential on the host, and the *arr API keys are excluded and would not expose files anyway. The
-owner either provides credentials of an existing account that can read those shares, preferably read-only,
-or creates a read-only one. It is used only from the Dell with `smbclient` (reads), supplied at run time,
-and not stored in the repo or on the NAS.
-
-The owner also confirms which Plex libraries in §2.2 are personal, and which NAS folders to include.
+Read-only account `inf16-ro`, created by the owner 2026-12-08; credentials in a mode-600 file on the Dell,
+used only by `smbclient`, never printed or committed. Disable the account and delete the file when
+discovery is closed.
