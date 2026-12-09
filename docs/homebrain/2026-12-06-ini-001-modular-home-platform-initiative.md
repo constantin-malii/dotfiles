@@ -241,6 +241,9 @@ replacement. Retiring Plex immediately is a non-goal (§12). The intake's motiva
 new subscription, rests on Plex's remote-streaming terms; those changed in 2025 per public reporting (**[Unverified]**: no source was checked in this review)
 and must be **re-verified** during discovery rather than assumed.
 
+**Trial deployed 2026-12-09** on the Synology as the native SynoCommunity package, alongside Plex. The
+settings and owner steps are in `CHANGELOG.md` (2026-12-09).
+
 ---
 
 ## 6. Architectural principles

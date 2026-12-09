@@ -3,6 +3,49 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-09 — Jellyfin trial on the Synology (native package; NAS-only, outside the HA-08 gate)
+
+> Jellyfin runs on the DS224+ next to Plex, as a trial for local playback first and Tailscale remote
+> access second. Plex, the *arr apps and the download clients are unchanged. Rollback: stop or uninstall
+> the Jellyfin package in Package Center; the media is only ever read.
+
+- **Installed by the owner:** the SynoCommunity package (not Docker), endpoint `http://192.168.1.83:8096`,
+  server version 12.4.0, transcoder from the `ffmpeg8` package. The service runs as the DSM system user
+  `sc-jellyfin`. Data, cache and transcode temp live under `/volume1/@appdata/jellyfin` (Volume 1).
+  The Jellyfin admin account is `costea`. An admin API key is held on the Dell at `~/.jellyfin-api.key`
+  (mode 600; never in the repo).
+- **Native package kept, not the planned Docker container.** It needs no Docker layer or device mapping
+  and runs as its own DSM user. What it gives up is the container's 1 GB memory cap, so memory is watched
+  in Resource Monitor instead (validation below). No concrete limitation justifies migrating.
+- **Libraries created 2026-12-09 through the API:** `Movies` (movies) and `TV Shows` (tvshows), with no
+  folders yet. Jellyfin rejects `/volume1/media/movies` and `/volume1/media/tvshows` with "The specified
+  path does not exist" because `sc-jellyfin` has no permission on the `media` share. **Owner DSM step:**
+  Control Panel → Shared Folder → `media` → Edit → Permissions → *System internal user* → `sc-jellyfin`
+  → **Read only**. No other share. Once granted, the two folders are added and a scan runs.
+- **Low-resource, no-write library settings** (both libraries):
+  - **Never write into the media folders:** NFO savers off, local metadata saving off, and
+    subtitles, lyrics and trickplay are kept with Jellyfin's data, not beside the media. Read-only
+    share permission enforces the same thing.
+  - **Heavy extraction off:** chapter-image extraction, trickplay generation and LUFS (audio
+    normalisation) scans are off.
+  - **Scanning:** real-time folder monitoring off, so the scheduled scan every 12 h picks up new files.
+    Automatic metadata refresh off.
+  - **Metadata source:** TMDb/OMDb stay on; artwork is cached under `@appdata`.
+- **Hardware transcoding: feasible, not enabled.** The J4125 (UHD 600) can decode H.264, HEVC 8/10-bit
+  and VP9, and encode H.264 and HEVC. Jellyfin sees `/dev/dri/renderD128` and has VAAPI preselected,
+  but acceleration is `none`. Enable it only after the direct-play baseline passes:
+  - Settings: VAAPI on `renderD128`; decode h264, hevc, hevc 10-bit, vp9, mpeg2, vc1; H.264 encode
+    only; tone mapping off.
+  - Proof it works: a forced lower-quality stream shows a VAAPI transcode in the playback info.
+  - Not verified: whether `sc-jellyfin` can open the render device, and HDR → SDR tone mapping
+    (expected to be too heavy or unsupported).
+- **Validation (owner, after the permission step):**
+  - **Local direct play:** TV, phone and browser on the LAN; the dashboard shows "Direct Play".
+  - **During the first scan and one playback:** in Resource Monitor, record RAM in use, swap and CPU.
+    The NAS has 2 GB shared with Plex and the *arr apps; sustained swap use or Plex slowing down is a
+    stop signal.
+  - **Tailscale only after local play passes.**
+
 ## 2026-09-29 — MR-08c resolver deploy: the queue survives a spoken reply (+ MR-08e miss log)
 
 > Voice replies during music no longer cut a playlist to one song: the reply clip is inserted into the Music
