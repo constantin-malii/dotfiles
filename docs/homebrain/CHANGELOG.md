@@ -121,6 +121,28 @@ design live in the per-topic docs; this log is for discrete operational changes.
     - Household playback was direct stream (video copied, audio converted). Nothing was hardware-transcoded
       or burned in, and no server errors were logged beyond dropped client connections.
     - One playback-time extraction of embedded subtitles took about 21 minutes. It reads the whole file.
+- **Restart outage (2026-12-09 11:00), self-recovered:**
+  - **What happened:** a restart from the Jellyfin web app left the server unreachable ("Server Unavailable")
+    for about 8.5 minutes, while DSM showed the package as running.
+  - **Restart sequence:** shutdown requested 11:00:44, clean shutdown by 11:01:36. The listener was up at
+    11:02:32 but only answered "starting". "Startup complete 0:07:55" at 11:09:32.
+  - **Not a package-lifecycle defect:** Jellyfin restarts inside the same process, so DSM's "Running" was
+    accurate throughout.
+  - **No faults logged:** no lock, permission, database, crash or out-of-memory errors.
+  - **Cause, probable memory pressure:** this morning's cold start took 32 s. During the restart every step
+    ran 10–100 times slower: ffmpeg capability checks took 10–50 s each against under 0.5 s, and there was
+    a 5 s server stall. The built-in "Update Plugins" startup task hung for 3 minutes and was cancelled.
+    That pattern fits a 2 GB NAS paging to disk. Unconfirmed until DSM memory and swap readings are taken.
+  - **Verified after recovery:**
+    - LAN health: Healthy.
+    - Accounts unchanged: the admin hidden, three household profiles shown.
+    - Libraries and paths: 657 movies, 23 with TMDb data; no-write settings and TMDb-only fetchers.
+    - VAAPI settings and the nightly 00:00 / 150 min scan trigger kept; concurrency 1.
+    - Tailscale is left for the owner to check from a phone.
+  - **Restart procedure from now on:** DSM Package Center → Jellyfin → Stop, wait until it shows Stopped,
+    then Run. A full process exit frees memory before the next start. Allow up to 10 minutes; it is ready when
+    `http://192.168.1.83:8096` shows the login page instead of "Server Unavailable". Avoid the web app's Restart
+    button on this NAS.
 - **Household accounts (2026-12-09):**
   - New non-admin accounts: one personal adult account, and `kids`. `family` is kept.
   - None can delete media, manage collections or subtitles, control other users' sessions or share
