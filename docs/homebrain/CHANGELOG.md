@@ -122,11 +122,11 @@ design live in the per-topic docs; this log is for discrete operational changes.
       or burned in, and no server errors were logged beyond dropped client connections.
     - One playback-time extraction of embedded subtitles took about 21 minutes. It reads the whole file.
 - **Household accounts (2026-12-09):**
-  - New non-admin accounts `viorica` and `kids`; `family` is kept.
+  - New non-admin accounts: one personal adult account, and `kids`. `family` is kept.
   - None can delete media, manage collections or subtitles, control other users' sessions or share
     publicly.
   - Each account keeps its own watch history, favourites and resume points.
-  - `viorica` and `family`: all libraries, remote access, transcoding.
+  - The adult account and `family`: all libraries, remote access, transcoding.
   - `kids`: all libraries at PG / TV-PG / C8 and below. Unrated items of every type are blocked, so items
     still without metadata stay hidden. LAN only, no downloads.
   - The household profiles show on the LAN login screen; the admin stays hidden.
