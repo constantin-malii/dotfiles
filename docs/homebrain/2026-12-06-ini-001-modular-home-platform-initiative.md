@@ -33,6 +33,7 @@ evidence labels:
 | **[Repo]** | Recorded in a committed `docs/homebrain/` document (named in the row). |
 | **[Probe]** | Seen by a read-only check (HTTP probe or read-only SSH) between 2026-09-27 and 2026-10-12. It is **not yet reflected in the repo docs**, and in places it contradicts them (§4.3). |
 | **[Unverified]** | Stated by the intake or assumed. Discovery must confirm it. |
+| **[Owner DSM 2026-12-08]** | Read from DSM screenshots by the owner for `INF-14` (`2026-12-08-inf-14-nas-redundancy-backup-findings.md`). Last-observed state on that date. |
 
 Architectural directions are labelled **candidate**. Nothing is selected.
 
@@ -55,8 +56,8 @@ The intake was checked against `ONBOARDING.md`, `homebrain-architecture.md`, `ha
 | C4 | Inventory omits Sonarr, Prowlarr and Transmission | Add them. Prowlarr carries **torrent indexers only**; the Usenet indexer (NZBGeek, Newznab) is configured **in Lidarr**. Whether Radarr and Sonarr also use Usenet is unverified | [Probe] 2026-10-06; [Unverified] Radarr/Sonarr indexers |
 | C5 | "Whisper and Piper voice components", "Music Assistant", "custom natural-language control" (location unstated) | Whisper, Piper and Music Assistant run as **add-ons inside the HAOS VM** (the VM is on the Dell). The custom control layer is the **`mass-resolver`** service on the **host itself** (Python 3.5). **The ceiling speakers are driven by Squeezelite on the host through its analog output (ALSA `hw:1,0`)**, so the ceiling zone is physically tied to the Dell | [Repo] `ONBOARDING.md` current-state section and §4–§6, `music-assistant-audio-architecture.md` §13, §15 |
 | C6 | No known infrastructure issues | **The host's 1.8 TB media HDD (`sda`, ext3) is failing and has been unmounted since about 2026-06-30.** Kernel logs show unrecoverable read errors in the filesystem metadata area. Some personal content (about 480 photos, about 6 GB, and one 77 GB personal video library) appears to exist **only** on that disk. Everything else checked has a NAS copy | [Probe] 2026-09-27 |
-| C7 | NAS storage layout unstated | The NAS exposes **two volumes**: `/volume1` (holding `media`, `torrents`, `sabnzbd-downloads`) and `/volume2` (`media2`: photos, recordings, training video). The DS224+ is a 2-bay unit, so two volumes *may* mean **two single-disk volumes with no redundancy**. **This is a hypothesis, not a finding:** check the RAID/SHR layout first | [Probe] volume paths; [Unverified] RAID layout |
-| C8 | "Reolink and Synology surveillance infrastructure" | Two Reolink cameras are confirmed (RLC-820A PoE, garage; 2K wired doorbell). The RLC-820A's own storage reads "Not Formatted", and the repo's chosen path is the **local `reolink` HA integration**. **Synology Surveillance Station use is not recorded anywhere in the repo** | [Repo] `device-integration-architecture-roadmap.md` §3, §6; [Unverified] Surveillance Station |
+| C7 | NAS storage layout unstated | The NAS exposes **two volumes**: `/volume1` (holding `media`, `torrents`, `sabnzbd-downloads`) and `/volume2` (`media2`: photos, recordings, training video). The DS224+ is a 2-bay unit, so two volumes *may* mean **two single-disk volumes with no redundancy**. **This is a hypothesis, not a finding:** check the RAID/SHR layout first. **Confirmed by `INF-14` (2026-12-08):** two single-disk JBOD pools without data protection (8 TB Seagate, 397.7 GB free; 1 TB Hitachi, 246.7 GB free) | [Probe] volume paths; [Owner DSM 2026-12-08] layout |
+| C8 | "Reolink and Synology surveillance infrastructure" | Two Reolink cameras are confirmed (RLC-820A PoE, garage; 2K wired doorbell). The RLC-820A's own storage reads "Not Formatted", and the repo's chosen path is the **local `reolink` HA integration**. **Synology Surveillance Station is installed (`INF-14`, 2026-12-08); whether it is in use is unverified** | [Repo] `device-integration-architecture-roadmap.md` §3, §6; [Owner DSM 2026-12-08] installed; [Unverified] in use |
 | C9 | Home Assistant OS VM (host unstated) | The HAOS VM `haos` (HAOS 18.0, HA Core 2026.6.4, 4 GiB / 3 vCPU) runs **on the Dell** under libvirt, with a macvtap LAN NIC (`192.168.1.104`) and a NAT NIC (`192.168.122.10`) for host-to-VM audio. A **legacy HA Core 0.57.2** venv also still runs on the host | [Repo] `ONBOARDING.md` §1, `migration-inventory.md` |
 | C10 | Music library location unstated | The music library is on the **NAS** (`/volume1/media/music`), indexed by MA over SMB (`filesystem_smb--kd66vco4`). `local-music-architecture.md` §1–§6 still describes a host-local library; it was superseded by the NAS pivot recorded in its own *Implementation log* | [Repo] `local-music-architecture.md` *Implementation log* |
 
@@ -125,7 +126,7 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 | Component | Facts | Evidence |
 |---|---|---|
 | **Dell OptiPlex 9020** (`homebrain`, `192.168.1.68`) | i7-4770 (Haswell, 4C/8T, VT-x), 7.7 GiB RAM. SSD `sdb` 119 GB holds root and VM images; about 15 GB free (87 % used) at the last check. Failing HDD `sda` 1.8 TB (C6). Single NIC `eno1`, static. Ubuntu 16.04.7 (EOL), kernel 4.4.0, QEMU 2.5, libvirt 1.3.1, no Docker. Ceiling speakers attached to its analog output `hw:1,0` | [Repo] `homebrain-architecture.md` §2–§5; `music-assistant-audio-architecture.md` §3, §13 (audio output); [Probe] free space, disk failure |
-| **Synology DS224+** (`192.168.1.83`) | Celeron J4125 (Quick Sync with HEVC: [Unverified], confirm from Intel's specifications), DSM 7.x, Container Manager present; kernel 4.4.302+. Volumes `/volume1`, `/volume2`. Installed RAM, disk models, RAID/SHR layout and free capacity are **unknown** | [Probe] SSDP descriptor 2026-09-27, Container Manager 2026-10-06; [Unverified] RAM, disks, RAID |
+| **Synology DS224+** (`192.168.1.83`) | Celeron J4125 (Quick Sync with HEVC: [Unverified], confirm from Intel's specifications), DSM 7.x, Container Manager present; kernel 4.4.302+. Volumes `/volume1`, `/volume2`. DSM 7.4.1-90080, 2048 MB RAM, two single-disk JBOD pools without redundancy (detail: C7, `INF-14`) | [Probe] SSDP descriptor 2026-09-27, Container Manager 2026-10-06; [Owner DSM 2026-12-08] DSM, RAM, disks, layout |
 | **Network** | Fiber ONT plus TELUS Wi-Fi Hub; gateway `192.168.1.254`; LAN `192.168.1.0/24`. Public IP or CGNAT status, port-forwarding and VPN capability of the hub are **unknown** | [Repo] `homebrain-architecture.md` §4, `device-integration-architecture-roadmap.md` §9; [Unverified] CGNAT, router features |
 | **UPS** | Ownership unknown | [Repo] roadmap §9 (`INF-08`) |
 | **Energy use** | Not measured for either machine | [Unverified] |
@@ -150,7 +151,7 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 | Squeezelite (ceiling zone) | Dell host, systemd | ALSA `hw:1,0` | [Repo] `music-assistant-audio-architecture.md` §13 |
 | Voice satellite | reSpeaker XVF3800, Wi-Fi | ESPHome | [Repo] `ONBOARDING.md` §1 |
 | Reolink cameras | LAN | local `reolink` integration is the planned path | [Repo] roadmap §6 |
-| Synology Surveillance Station | NAS? | **not recorded** | [Unverified] |
+| Synology Surveillance Station | NAS | **installed**; use and configuration unverified | [Owner DSM 2026-12-08]; [Unverified] use |
 | SMB shares | NAS (`media`, `media2`, `torrents`, `sabnzbd-downloads`); Samba on the host, now unused | | [Repo] `local-music-architecture.md` *Implementation log*; [Probe] |
 
 ### 4.3 Known infrastructure issues and documentation drift
@@ -163,7 +164,7 @@ The initiative is **not** limited to replacing Plex with Jellyfin.
 | **NAS kernel 4.4** | Some containers fail on it: FlareSolverr's Chromium crashes, and Byparr and rutracker-cf-proxy fail the same way. This is a concrete limit on NAS-native hosting | [Probe] 2026-10-06 |
 | **Inconsistent share permissions** | Transmission cannot write where Lidarr can. A live example of principle 7 (§6) | [Probe] 2026-10-12 |
 | **Doc drift** | `ONBOARDING.md` §1, `homebrain-architecture.md` §3 and §5, `music-assistant-audio-architecture.md` and `local-music-architecture.md` §1–§6 still describe `sda` as mounted, the host Plex as the media server, a host-local music library, and about 39 GB free on the host SSD (about 15 GB at the last probe). **Not corrected here** (`ONBOARDING.md` is a locked file, `BACKLOG.md` §9). **Now tracked as `INF-15`** (D7, §15) | [Repo] vs [Probe] |
-| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore. The off-host encrypted HA backups that the `INF-09` exporter plan names as its prerequisite are recorded there as "in progress"; their current state is not recorded. **Verification now tracked as `INF-14`** | [Unverified]; [Repo] `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md` (header) |
+| **No recorded backup of NAS-hosted app state** | *arr databases and configuration, the NAS Plex metadata, and Container Manager definitions have no documented backup or restore. The off-host encrypted HA backups that the `INF-09` exporter plan names as its prerequisite are recorded there as "in progress"; their current state is not recorded. **`INF-14` (2026-12-08): no backup package installed, no working backup task, no manual backups; no independent NAS backup found. The off-host HA backups were not part of the DSM check** | [Owner DSM 2026-12-08] NAS; [Unverified] HA backups; [Repo] `plans/2026-09-06-inf-09-ha-managed-state-exporter-plan.md` (header) |
 | **Secrets** | *arr and SABnzbd API keys exist and must stay out of the repo and of any configuration-as-code | [Repo] `2026-07-06-rq-03` §7 (Lidarr key, 0600, never in repo); repo-root `CLAUDE.md` secrets rule |
 
 ---
@@ -355,7 +356,7 @@ needs. See §9 for repo-specific additions.
 | Risk | Note |
 |---|---|
 | Irrecoverable personal data on the failing disk | Highest time-sensitivity of anything here. Image the disk before any repair or re-use. Tracked as `INF-13`, outside this initiative, so it is not delayed by it |
-| NAS is a single point of failure for storage **and** media apps | Worse if the volumes are non-redundant (C7) |
+| NAS is a single point of failure for storage **and** media apps | Worse: both volumes are non-redundant and no backup exists (`INF-14`, 2026-12-08) |
 | Physical I/O couplings (ceiling audio, USB coordinator) | Limit where HA, the resolver and Squeezelite can run |
 | Breaking the voice and media path | The resolver, MA, Squeezelite and the HA scripts are live and tightly integrated (`ONBOARDING.md`). Any move needs the gate |
 | Doc drift misleading future work | Readers of `ONBOARDING.md` will assume the host Plex and library still work |
@@ -373,7 +374,7 @@ run first.
 
 ### 10.1 Hardware and network inventory
 - Confirm CPU, RAM, GPU and storage specifications for both machines (Dell form factor; NAS RAM).
-- Confirm NAS disk models, capacity, **RAID/SHR layout** and free space (C7).
+- ~~Confirm NAS disk models, capacity, **RAID/SHR layout** and free space (C7).~~ Answered by `INF-14` (2026-12-08).
 - Document the physical and logical network topology.
 - Identify public IP vs **CGNAT**, and router and hub capabilities.
 - Measure resource use and **energy consumption** of both machines.
@@ -426,7 +427,7 @@ run first.
 - Validate restore procedures independently.
 
 ### 10.7 Questions carried open
-1. Is the NAS volume layout redundant? (`INF-14`)
+1. Is the NAS volume layout redundant? (`INF-14`) **No** (2026-12-08).
 2. Is the home connection behind CGNAT?
 3. Which host should carry the ceiling audio output in the long run?
 4. Should the NAS stay an app host, or become storage only?

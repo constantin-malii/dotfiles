@@ -78,7 +78,7 @@ one copy outside the NAS enclosure (`INF-13` constraint 6).
 |---|---|
 | Host SSD | No: about 15 GB free |
 | The failing disk | No |
-| **NAS** | **Pending `INF-14`.** Suitable for copy 2 of the unique files (about 83 GB) if a healthy volume has room. An optional second copy of the image needs about 2.0 TB. Not suitable as the only home of the image while its redundancy is unknown |
+| **NAS** | **`INF-14` (2026-12-08):** both volumes are single-disk JBOD without redundancy. **Volume 2** (246.7 GB free) is the conditional candidate for copy 2 of the unique files (about 83 GB). Neither volume can hold the image (about 2.0 TB; Volume 1 has 397.7 GB free) |
 | **Any spare external drive of 6 TB or more** that the owner already has | **Owner to say.** Usable as the primary destination if it can be wiped and is healthy; the plan reformats it. A drive holding other data is not suitable |
 
 ### 3.3 Options and estimated costs
@@ -91,10 +91,10 @@ often, so check live prices (and Canadian pricing) before buying.
 | **A. New 6 TB desktop external drive** (e.g. Seagate Expansion Desktop or WD Elements Desktop, USB 3) | about $170–$320 | **Recommended** if no suitable spare exists. Own power supply, USB 3 |
 | B. New 8 TB desktop external drive | about $300–$360 | Only if the extra space has another planned use afterwards |
 | C. An existing spare drive of 6 TB or more | $0 | Only if it can be wiped and is healthy |
-| D. NAS only, no new drive | $0 | **Not recommended** as the image's only home: redundancy unknown, and constraint 6 needs a second physical device for the unique files anyway |
+| D. NAS only, no new drive | $0 | **Not possible:** no NAS volume has room for the image (`INF-14`), and constraint 6 needs a second physical device for the unique files anyway |
 
-Copy 2 of the unique files goes to the NAS (if `INF-14` shows a healthy volume with room) or, failing
-that, to any second device the owner has, even a small one: about 83 GB is needed.
+Copy 2 of the unique files goes to NAS Volume 2 if the conditions in the plan (§10) hold at execution
+time or, failing that, to any second device the owner has, even a small one: about 83 GB is needed.
 
 ## 4. Decisions this asks of the owner
 

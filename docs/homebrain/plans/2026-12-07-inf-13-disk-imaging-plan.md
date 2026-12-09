@@ -1,8 +1,8 @@
 # INF-13 — Disk Imaging Execution Plan (A5) — DRAFT
 
 > ⛔ **Draft for review. Not approved, and nothing in it may be run.** It needs A2 (destinations),
-> A4 (gate transfer from `HA-08`) and A5 (this plan) approved first. The `INF-14` NAS findings fill
-> in §7. Definition: `2026-12-07-inf-13-media-disk-data-preservation.md`. Option choice and sizing:
+> A4 (gate transfer from `HA-08`) and A5 (this plan) approved first. The `INF-14` NAS findings
+> (2026-12-08) set the conditional copy-2 destination in §10. Definition: `2026-12-07-inf-13-media-disk-data-preservation.md`. Option choice and sizing:
 > `2026-12-07-inf-13-a2-a3-recommendation.md`.
 
 **Shape:** one planned maintenance window of about 12 hours. The Dell boots from a SystemRescue USB stick
@@ -25,6 +25,7 @@ environment.
 | P5 | Monitor and keyboard at the Dell | Connected |
 | P6 | A window of about 12 hours when HA, voice and ceiling audio can be down, and the household told | Agreed |
 | P7 | This checklist printed or on another screen | — |
+| P8 | **Baseline recorded** just before §3 step 1: the health check in `runbooks/quick-connect-and-health-check.md`, plus the state of `cover.msg100_7982_garage_door`, the HomeKit Controller entry `MSG100-7982`, and whether `ip maddr show dev macvtap0` lists `01:00:5e:00:00:fb` | Written down with the time |
 
 ## 2. Identifiers (filled in during preflight, §4)
 
@@ -144,7 +145,16 @@ short, take the checksum afterwards on the other machine (§10) before anything 
    `/command` answering, ceiling audio plays, satellite responds. The resolver's cold-boot bind race was
    fixed (`plans/2026-07-01-command-bind-retry-bugfix.md`); if `/command` is not up, the runbook covers it.
 5. Check that the `HA-08` garage pieces that were live before are back (state check).
-6. Release the gate back to `HA-08` (register PR).
+6. **Compare with the P8 baseline, not with an ideal state.** The window is closed when everything is back
+   to its baseline state. Fixing what was already degraded before the window is not part of it.
+   - The garage door has been `unavailable` since 2026-11-30, when the Meross dropped off the network
+     (`2026-12-08-ha-08-checkpoint.md` §6). If it is still unavailable at baseline, it being unavailable
+     afterwards is not a restoration failure; fixing it stays with `HA-08` and `INF-10`.
+   - If the door was available at baseline **and** `macvtap0` listed `01:00:5e:00:00:fb`, the reboot has
+     removed that entry (it is not persistent until `INF-10`). Re-adding it is then part of restoration:
+     `sudo ip maddr add 01:00:5e:00:00:fb dev macvtap0`, then check that the HomeKit Controller entry is
+     loaded and the door is no longer `unavailable`.
+7. Release the gate back to `HA-08` (register PR).
 
 ## 9. Rollback
 
@@ -173,8 +183,19 @@ mkdir -p /mnt/img && mount -o ro,noload "${LOOP}" /mnt/img || mount -o ro,noload
   list → `debugfs` `icheck`/`ncheck` on the image), keep that list on the destination drive only, and
   the owner opens a sample of the rest.
 - **V5:** hash-compare against NAS copies, reporting counts only.
-- **Copy 2 / V7:** copy `recovered/` and `recovered.sha256` to the second device (NAS volume per
-  `INF-14`, pending), then `sha256sum -c recovered.sha256` there.
+- **Copy 2 / V7:** copy `recovered/` and `recovered.sha256` to the second device, then
+  `sha256sum -c recovered.sha256` there. **Candidate destination: NAS Volume 2** (`INF-14`, 2026-12-08:
+  its own physical drive, single-disk JBOD, 246.7 GB free then). Use it only if all of these hold:
+  - the recovered set's actual size (V4) fits Volume 2's free space **measured at execution time**,
+    with margin (about 83 GB reported);
+  - a destination folder with suitable permissions exists. Creating one is a NAS change for the owner;
+    this plan does not make it;
+  - every file passes `sha256sum -c` on the NAS copy.
+
+  If any fails, copy 2 goes to another physical device the owner provides; no fallback is chosen yet.
+  Neither NAS volume can hold the image (about 2.0 TB): the image stays on the external drive only.
+  Volume 2 has no redundancy, so copy 2 there is one copy, not a protected one (definition
+  constraint 6 is met because copy 1 is outside the NAS).
 - **V8:** `CHANGELOG.md` entry with figures only, no file names.
 
 **Privacy throughout:** file names and contents stay on the destination drive and with the owner. Reports
@@ -182,7 +203,8 @@ carry counts, sizes, percentages and checksums only.
 
 ## 11. Open items before approval
 
-- `INF-14` NAS findings → copy-2 destination.
+- Copy-2 destination: NAS Volume 2 is the conditional candidate (`INF-14`, 2026-12-08, §10). Owner to
+  confirm the destination folder and its permissions; free space is re-measured at execution time.
 - A2 → which destination drive.
 - Confirm on the stick that `ddrescue`, `smartctl`, `debugfs` and PhotoRec are present (`which ...`), and
   re-read the ddrescue options in `ddrescue --help`.
