@@ -32,8 +32,14 @@ def rank_stations(query, stations):
         s = dict(st)
         s["_rank"] = match.match_rank(query, st.get("name")) if query else None
         annotated.append((i, s))
-    # None sorts last; ties keep original order.
-    annotated.sort(key=lambda p: (p[1]["_rank"] is None, p[1]["_rank"] if p[1]["_rank"] is not None else 0, p[0]))
+    # Curated first, so the ORDER agrees with the gate: is_confident() looks only at the top
+    # candidate, and a curated station often scores None (Cyrillic names, say_as handles). Sorting
+    # on rank alone let an uncurated hit outrank the station a human had explicitly named, and the
+    # gate then judged the wrong one. After that: None sorts last; ties keep original order.
+    annotated.sort(key=lambda p: (not p[1].get("_curated"),
+                                  p[1]["_rank"] is None,
+                                  p[1]["_rank"] if p[1]["_rank"] is not None else 0,
+                                  p[0]))
     return [s for _, s in annotated]
 
 

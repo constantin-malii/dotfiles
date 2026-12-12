@@ -6,6 +6,7 @@ import capability
 import command_result as cr
 import config
 import favorites
+import match
 import radiobrowser as rb
 import ranking
 import spoken
@@ -57,9 +58,54 @@ def _name_probes(radio_cfg, q):
 
 
 def _curate(stations):
-    """Mark stations a human vouched for, by favouriting them or by writing the alias that found
-    them. ranking.is_confident() trusts this flag -- and ONLY this flag -- on faith."""
+    """Mark stations a human vouched for FOR THIS PHRASE. ranking.is_confident() trusts this flag
+    -- and only this flag -- on faith, so it must never be granted on a guess."""
     return [dict(s, _curated=True) for s in stations]
+
+
+def _matched_as_words(query, name):
+    """Did `query` match `name` as WORDS, rather than as a fragment of letter soup?
+
+    These are match_rank's clean-text tests only -- exact, prefix, substring, all-words -- with its
+    compacted and close-typo paths deliberately left out. compact() deletes spaces, so under it
+    "chfm" sits inside "Touch FM", "Beach FM" and "French FM"; that is the single mechanism behind
+    every wrong-station incident here. Requiring whole words is what separates a real hit like
+    "smooth jazz" in "101 SMOOTH JAZZ" from a coincidence.
+    """
+    q = match.clean(query)
+    n = match.clean(name)
+    if not q or not n:
+        return False
+    if n == q or n.startswith(q) or q in n:
+        return True
+    return all(w in n.split() for w in q.split())
+
+
+def _curate_named(radio_cfg, q, stations):
+    """Curate only the favourites the query actually named.
+
+    favorites.by_name() has two passes: an exact case-insensitive name match, then a match_rank
+    FUZZY fallback that also returns compacted-substring and close-typo hits. Curating everything
+    it returned handed full trust to a guess: with a favourite called "Touch FM" and no alias, the
+    query "chfm" reached it through compaction and played without asking -- the original incident,
+    arriving via the favourites path instead of RadioBrowser.
+
+    A human vouched for the STATION, not for every phrase that might collide with its name. So the
+    flag is earned by an exact hit on the name or the alias target, or by matching it on word
+    boundaries; a compaction-only or typo hit is left to the rank gate. say_as handles are covered
+    because _alias_map folds them into the alias map, so resolve_alias turns a handle into the real
+    name before this comparison.
+    """
+    target = (favorites.resolve_alias(radio_cfg, q) or "").strip().lower()
+    raw = (q or "").strip().lower()
+    out = []
+    for s in stations:
+        name = (s.get("name") or "").strip().lower()
+        earned = bool(name) and (name in (target, raw)
+                                 or _matched_as_words(target, name)
+                                 or _matched_as_words(raw, name))
+        out.append(dict(s, _curated=True) if earned else dict(s))
+    return out
 
 
 def _by_name(ma, radio_cfg, q, cap):
@@ -77,7 +123,7 @@ def _by_name(ma, radio_cfg, q, cap):
     trusted, so once a form has matched, continuing would only fold in results from forms this code
     trusts LESS, giving a repaired guess a chance to compete with a station the user named exactly.
     """
-    out = _curate(favorites.by_name(radio_cfg, q))
+    out = _curate_named(radio_cfg, q, favorites.by_name(radio_cfg, q))
     alias = favorites.resolve_alias(radio_cfg, q)
     for p in _name_probes(radio_cfg, q):
         hits = rb.search(ma, p, cap)
@@ -291,6 +337,15 @@ class RadioCapability(capability.Capability):
                     # bitrate-suffixed directory name is unusable aloud, and a question the user
                     # cannot repeat back would make withholding worse than guessing.
                     names = ranking.ambiguous_names(cands, find_speak, display=_spoken)
+                    if not names:
+                        # Every candidate was nameless, so there is nothing to offer and no
+                        # question to ask. Fall through to the honest miss rather than raising.
+                        LOG.warning("req=%s radio AMBIGUOUS query=%r but no speakable names",
+                                    rid, query)
+                        return cr.err(self.name, rid, "not_found", "no match",
+                                      "I couldn't find a station for " + label + ".",
+                                      spoken_text="I couldn't find a station for " + label + ".",
+                                      metadata={"label": label, "played": False})
                     if len(names) == 1:
                         spoken_text = "I found " + names[0] + ". Did you want that one?"
                     else:

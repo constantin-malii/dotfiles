@@ -255,15 +255,61 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertNotIn("320kbps", r["spoken"])
         self.assertIn("Hit FM (UKraine)", r["spoken"])
 
-    def test_a_configured_favourite_plays_despite_a_weak_name_score(self):
-        # A favourite is matched by by_name(), which applies say_as handles -- so its NAME need not
-        # score well against what was said. "smooth jazz" is only a mid-name substring of
-        # "101 SMOOTH JAZZ" (rank 2), which is below the anchored threshold, so without the
-        # curated flag a station the owner explicitly configured would be withheld.
-        ma = ScriptedMA({"smooth jazz": [rb_item("u1", "Smoothest Jazz Radio")]})
+    def test_a_fuzzily_matched_favourite_does_NOT_bypass_the_gate(self):
+        # THIRD instance of the original bug class, through the favourites path. by_name()'s
+        # second pass is a match_rank fuzzy fallback, so with a favourite named "Touch FM" and no
+        # alias, "chfm" reaches it at rank 2 through compaction. Curating everything by_name()
+        # returned handed that guess full trust and played it.
+        cfg = dict(RC)
+        cfg["favorites"] = [{"name": "Touch FM", "uri": "library://radio/55", "country": "ca",
+                             "language": "en", "genres": ["pop"]}]
+        ma = ScriptedMA({"chfm": [rb_item("u2", "Beach FM 106.3")]})
+        r = play(ma, {"station": "chfm"}, cfg)
+        self.assertFalse(r.get("played"))
+        self.assertEqual(ma.played, [])
+
+    def test_an_exactly_named_favourite_plays(self):
+        # The flag still has to be earned somewhere: naming a favourite outright is the case it
+        # exists for.
+        ma = ScriptedMA({"101 SMOOTH JAZZ": [rb_item("u1", "Smoothest Jazz Radio")]})
+        r = play(ma, {"station": "101 SMOOTH JAZZ"})
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "library://radio/2")
+
+    def test_a_favourite_reached_by_its_say_as_handle_plays(self):
+        # say_as handles are folded into the alias map, so resolve_alias turns the handle into the
+        # real name before the exactness check -- which is what keeps curation working for a
+        # Cyrillic favourite nobody can say.
+        cfg = dict(RC)
+        cfg["favorites"] = [{"name": "Русское Радио",
+                             "uri": "library://radio/88", "say_as": "Russian Radio",
+                             "country": "ru", "language": "ru", "genres": ["pop"]}]
+        ma = ScriptedMA({})
+        r = play(ma, {"station": "Russian Radio"}, cfg)
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "library://radio/88")
+
+    def test_a_curated_station_sorts_above_a_better_scoring_stranger(self):
+        # is_confident() only ever looks at the TOP candidate, so ordering and the gate must
+        # agree. "101 SMOOTH JAZZ" is a configured favourite but only a rank-2 word match, while
+        # the stranger "Smooth Jazz" is an exact rank-0 hit. Sorting on rank alone put the
+        # stranger on top, and the gate -- seeing an anchored match -- played it instead of the
+        # station the owner had actually configured.
+        ma = ScriptedMA({"smooth jazz": [rb_item("u1", "Smooth Jazz")]})
         r = play(ma, {"station": "smooth jazz"})
         self.assertTrue(r.get("played"))
         self.assertEqual(r["uri"], "library://radio/2")
+
+    def test_nameless_candidates_fall_back_to_an_honest_miss(self):
+        # ambiguous_names() can legitimately return nothing; names[-1] then raised IndexError.
+        # Asserting only ok/played is NOT enough -- capability.run() turns the exception into an
+        # error result too, so those assertions hold whether or not the guard exists. The honest
+        # miss has to be identified by its text.
+        ma = ScriptedMA({"chfm": [rb_item("u1", ""), rb_item("u2", "")]})
+        r = play(ma, {"station": "chfm"})
+        self.assertFalse(r.get("played"))
+        self.assertFalse(r["ok"])
+        self.assertIn("couldn't find a station", r["spoken"] or "")
 
     def test_an_alias_hit_plays_even_when_the_name_cannot_be_scored(self):
         # The live aliases include Cyrillic targets, where the returned station name shares nothing

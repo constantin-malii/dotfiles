@@ -117,6 +117,12 @@ text. Scoring the raw text was a real defect caught in review: an alias exists p
 that text unusable, so `C H F M` scores `None` against `Star 95.9` and the gate withheld the very
 station the alias had just identified correctly.
 
+⚠️ **Stopping at the first non-empty probe can suppress a better repair.** A junk hit on the raw
+spoken text ends the search before the normalised form is tried, so the repaired query never runs.
+The gate then asks rather than playing, which is the safe outcome — but it is a worse answer than
+the repair would have given. Ranking across all probe forms instead of stopping would fix it, at
+the cost of a round trip on every lookup.
+
 ⚠️ **Fan-out concatenates, it does not intersect**, and the combined list is capped afterwards — so
 a station query that fills the cap leaves no room for the other dimensions. *"A Romanian station
 playing jazz"* therefore returns Romanian stations **or** jazz stations, not their overlap. True
