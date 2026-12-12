@@ -196,5 +196,38 @@ class MatchAliasTest(unittest.TestCase):
         self.assertIsNone(favorites.match_alias(self.A, ""))
 
 
+class ShortKeyBoundaryTest(unittest.TestCase):
+    """A short alias key must match whole tokens, never an offset inside a word.
+
+    compact() strips the spaces that would have bounded the word, so before this rule a 4-char
+    key matched anywhere: "chfm" sits inside compact("touch fm") == "touchfm". The substring
+    pass therefore hijacked real stations, and silently -- the caller got the WRONG station
+    playing rather than an honest miss."""
+
+    A = {"chfm": "Star 95.9", "nashe": "Nashe Radio"}
+
+    def _hit(self, query):
+        got = favorites.match_alias(self.A, query, substring=True)
+        return got[1] if got else None
+
+    def test_short_key_matches_a_whole_token_run(self):
+        for q in ("C H F M", "chfm", "play C.H.F.M.", "chfm please", "play chfm now"):
+            self.assertEqual(self._hit(q), "Star 95.9", q)
+
+    def test_short_key_does_not_match_inside_a_word(self):
+        for q in ("touch fm", "beach fm", "french fm", "play Beach FM please", "switch fm"):
+            self.assertIsNone(self._hit(q), q)
+
+    def test_longer_keys_still_match_as_substrings(self):
+        # Unchanged behaviour: 5+ chars keeps the loose substring match it always had.
+        self.assertEqual(self._hit("put on nashetunes"), "Nashe Radio")
+
+    def test_token_runs_are_contiguous_only(self):
+        runs = favorites._token_runs("play c h f m")
+        self.assertIn("chfm", runs)          # tokens 2-5
+        self.assertIn("playchfm", runs)      # tokens 1-5
+        self.assertNotIn("pcm", runs)        # non-contiguous selections are not runs
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

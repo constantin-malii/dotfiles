@@ -3,6 +3,72 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-12 — Radio: STT forms of "Star 95.9" / "CHFM" aliased; the LLM-side fix is still open (MR-09)
+
+> **`radio.json` AND `favorites.py`.** The config went out first and is live
+> (`~/mass-resolver/radio.json`, backup `~/mass-resolver/.bak/20261212T111818Z/`, resolver restarted
+> by the owner). ⚠️ The `favorites.py` matcher fix below is **in the repo only** — until it is
+> deployed, the live resolver still has the over-firing alias described in "The hijack".
+> Rollback: copy the backup back and restart.
+
+- **Symptom.** Two voice requests for the local Christmas station returned *"I couldn't find a station
+  for …"*. From `resolver.log` 2026-12-12, both reached Music Assistant and matched nothing:
+
+  ```
+  10:02:59  target='star ninety-five point nine'   candidates=0
+  10:05:41  target='C H F M'                       candidates=0
+  ```
+
+- **Cause — lookup, not connectivity.** RadioBrowser matches station names by **literal substring**, and
+  the station is listed as `CHFM-FM "Star 95.9" Calgary, AB`. Neither spoken form occurs in that string.
+  Checked against the public directory API: only the exact `star 95.9` matches; `star 959`,
+  `star ninety five nine`, `star 95.9 fm` and `star 95.9 calgary` all return **0**.
+  `play_radio` passes the user's words through verbatim by design, so nothing in the chain could repair it.
+- **Fix.** Four keys in `radio.json` `aliases` → `Star 95.9`: `chfm`, `star ninety five point nine`,
+  `star ninety five nine`, `star nine five nine`. `resolve_alias` rewrites the query **before** the MA
+  search (`radio.py:40`), so this works for stations absent from the local favourites list. Alias keys are
+  compacted (`match.py:11`), so one `chfm` key also catches the `C H F M` that STT produces.
+- **The hijack (found in review, fixed before merge).** `chfm` is four characters, and
+  `match_alias` compares `compact()`ed strings — which deletes the spaces that bound a word. So
+  `chfm` is a substring of `touchfm`, `beachfm`, `frenchfm`, `churchfm`, `munichfm`, `techfm` and
+  about fifteen other **real** station names. Reproduced against the shipped config: 17 of 17 such
+  queries resolved to Star 95.9. The alias fires *before* both the favourites match and the
+  RadioBrowser search, so the caller did not get "I couldn't find Touch FM" — they got **Star 95.9
+  playing**, with one line in `resolver.log` as the only trace. A safe failure turned into a silently
+  wrong action.
+  `_MIN_ALIAS_KEY = 4` (`favorites.py`) is commented *"shorter keys would collide with ordinary
+  words inside a long query"*; `chfm` cleared that guard by one character and then did exactly what
+  it guards against.
+- **Fix: match a short key against whole tokens, not any offset.** `favorites.py` gains
+  `_token_runs()` — every contiguous run of whitespace-separated tokens, compacted — and the
+  substring pass tries those first. `"play C.H.F.M."` yields `{play, chfm, playchfm}` and matches;
+  `"touch fm"` yields `{touch, fm, touchfm}` and does not. Loose substring matching is unchanged for
+  keys of 5+ characters (`_MIN_SUBSTRING_KEY`), which is every other key in `radio.json`.
+  Whole-query compacted-exact now runs in both modes, so `C H F M` resolves without the substring
+  pass at all. 17/17 hijacks gone, 9/9 intended resolutions kept, all 25 test files green.
+- **Verified live** by `dry_run` after the restart — both former misses now return `candidates=1` →
+  `CHFM-FM "Star 95.9" Calgary, AB`; `christmas radio` unchanged at 4. Repo: 40/40 in `test_radio.py`,
+  full resolver suite green. New tests read the **repo copy** of `radio.json` rather than a
+  fixture — note that production is `~/mass-resolver/radio.json` on the host, so the tests cannot
+  see drift between the two. Checked separately: both copies are byte-identical
+  (`sha256 4e718b8c4055d653…`) as of the config deploy.
+- **Not a missing station.** The owner added CHFM to the Music Assistant library in parallel, so it now
+  resolves as `library://radio/19` (`source=favorite`) rather than through RadioBrowser. It is **not** in
+  `radio.json`, so it does not appear in "list my favourites".
+- **Also observed, not fixed:**
+  - A leading "The" kills the match: `'The Christmas Radio'` → 0 candidates, `'Christmas Radio'` → 4.
+  - `config.load_json` (`config.py:6-11`) swallows any parse error and returns `{}` — one typo in
+    `radio.json` silently removes **every** alias and favourite, with no error and no log line.
+  - Alias logging is uneven, measured not assumed: `resolve_alias` runs twice per request (once in
+    `favorites.by_name`, once in `_candidates`), but `match_alias` returns from the exact and
+    compacted-exact paths *before* its `LOG.info`. So `C H F M` and `star ninety-five point nine`
+    produce **one** line in total (from `radio.py`), while a token-run or substring hit such as
+    `play chfm` or `play norok moldova` produces **three**. Cosmetic, but it means log volume does
+    not tell you how many aliases fired.
+- **Open.** Aliases are a per-station patch. The conversation agent (gpt-4o-mini) is instructed to pass
+  station names *verbatim*, which suppresses exactly the normalisation it is good at — see
+  `2026-12-12-mr-09-llm-station-matching-design.md` (**MR-09**; related: MR-08d, MR-08g, MR-06).
+
 ## 2026-12-09 — Jellyfin + Tailscale remote media on the Synology (native package; NAS-only, outside the HA-08 gate)
 
 > Jellyfin runs on the DS224+ next to Plex, and **remote playback over Tailscale was validated by the owner
