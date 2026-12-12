@@ -127,8 +127,18 @@ further would start refusing legitimate regional variants.
 ⚠️ **An alias to a station whose returned name shares no text with the target is offered, not
 played** — a Cyrillic name, say. There is no evidence such a hit is the right station, only that MA
 returned it for that search, and trusting that is the provenance-not-match mistake that produced
-five separate wrong-station defects here. Cost: one extra turn, for an alias pointing at a station
-that is not a favourite. Remedy for anyone who hits it: add the station as a favourite.
+five separate wrong-station defects here.
+
+⚠️ The cost is worse than one extra turn. Such a station is not a favourite, so it has no `say_as`
+handle, so `_spoken()` falls back to its raw name — and the question is then **spoken in a script
+the user cannot repeat back**, which `ranking.ambiguous_names()` exists to avoid. The remedy is
+therefore not optional politeness: **add the station as a favourite with a `say_as` handle**, which
+both earns curation and makes it answerable.
+
+This only affects an alias pointing at a non-favourite whose stored name shares no word with the
+target. An alias whose target *is* the station's name — including a non-ASCII one — still matches
+exactly and plays; `test_a_non_ascii_alias_target_still_plays_when_the_hit_IS_the_target` pins that,
+so a regression there reads as a defect rather than this trade-off.
 
 ⚠️ **A curated station now outranks a better-scoring stranger.** Ranking sorts curated first so
 that ordering and the gate agree — `is_confident()` only ever inspects the top candidate. So for

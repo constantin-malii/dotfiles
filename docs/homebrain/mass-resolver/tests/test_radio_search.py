@@ -383,6 +383,18 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertFalse(r.get("played"))
         self.assertTrue(r["ok"])
 
+    def test_a_non_ascii_alias_target_still_plays_when_the_hit_IS_the_target(self):
+        # Pins that the case above is a trade-off and NOT a broken exact-match test. _curate_named
+        # compares lowercased strings directly, without match.clean, so a non-ASCII target still
+        # matches its own name exactly. If this ever withholds, the exactness test has stopped
+        # firing and that is a defect, not a judgement call.
+        cyr = "Русские Песни"
+        cfg = dict(RC); cfg["aliases"] = {"russian songs": cyr}
+        ma = ScriptedMA({cyr: [rb_item("u1", cyr), rb_item("u2", "Other Station")]})
+        r = play(ma, {"station": "russian songs"}, cfg)
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "radiobrowser://radio/u1")
+
     def test_internal_annotations_do_not_leak_to_the_caller(self):
         ma = ScriptedMA({"chfm": [rb_item("u1", "Touch FM"), rb_item("u2", "Beach FM")]})
         r = play(ma, {"station": "chfm"})
