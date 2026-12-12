@@ -7,6 +7,8 @@ import command_result as cr
 import config
 import favorites
 import radiobrowser as rb
+import ranking
+import spoken
 
 LOG = logging.getLogger("resolver")
 
@@ -27,33 +29,82 @@ def _dedupe(stations, cap):
     return out
 
 
+# Query forms to try against Music Assistant for one spoken name, at most. Each is a round trip,
+# but the loop stops as soon as it has enough candidates -- so a name that already works costs
+# exactly one probe, as before, and only a FAILING lookup pays for the extra attempts. A failing
+# lookup previously cost the user the whole request.
+_MAX_NAME_PROBES = 4
+
+
+def _name_probes(radio_cfg, q):
+    """Ordered query forms for a spoken station name.
+
+    A CURATED ALIAS GOES FIRST when one fires. It is a human stating that this exact phrase means
+    that exact station, which outranks both the raw text and any rule here -- and the raw text is
+    known bad in that case, since needing an alias is why it exists. It also matters that the alias
+    runs at all: the loop below stops once it has enough candidates, so a junk hit on the raw text
+    could otherwise fill the cap and the alias would never be tried.
+
+    Otherwise the untouched original leads, so anything that resolves today resolves on probe 1 and
+    the repairs never run.
+    """
+    probes = list(spoken.variants(q))
+    sq = favorites.resolve_alias(radio_cfg, q)
+    if sq and sq not in probes:
+        probes.insert(0, sq)
+        LOG.info("radio alias %r -> %r", q, sq)
+    return probes[:_MAX_NAME_PROBES]
+
+
+def _by_name(ma, radio_cfg, q, cap):
+    """Curated favourites, plus Music Assistant hits from the FIRST query form that finds anything.
+
+    Stopping at the first non-empty probe is both cheaper and safer. Cheaper: a name that already
+    works costs exactly one round trip, as it always did -- only a lookup that would otherwise have
+    failed outright pays for the retries. Safer: the probes are ordered by how much they are
+    trusted, so once a form has matched, continuing would only fold in results from forms this code
+    trusts LESS, giving a repaired guess a chance to compete with a station the user named exactly.
+    """
+    out = list(favorites.by_name(radio_cfg, q))
+    for p in _name_probes(radio_cfg, q):
+        hits = rb.search(ma, p, cap)
+        if hits:
+            out.extend(hits)
+            break
+    return out
+
+
 def _candidates(ma, radio_cfg, params, cap):
-    """Return (ordered stations, target_label)."""
+    """Return (ordered stations, target_label).
+
+    Every dimension the caller supplied contributes candidates. This used to be an exclusive
+    if/elif chain, so "a Romanian station playing jazz" could only ever be searched as ONE of
+    those, chosen upstream before anything was known about what exists.
+    """
+    out = []
+    labels = []
     if params.get("station"):
-        q = params["station"]
-        # Search MA with the alias-resolved name too: STT mangles station names ("norok" for
-        # "Radio Noroc Moldova"), and MA's search is exact enough to return 0 hits for the variant
-        # while returning the station for its real name.
-        sq = favorites.resolve_alias(radio_cfg, q)
-        if sq != q:
-            LOG.info("radio alias %r -> %r", q, sq)
-        return _dedupe(favorites.by_name(radio_cfg, q) + rb.search(ma, sq, cap), cap), q
+        word = params["station"]
+        out.extend(_by_name(ma, radio_cfg, word, cap))
+        labels.append(word)
     if params.get("country"):
         word = params["country"]; code = config.resolve_country(radio_cfg, word)
-        favs = favorites.by_country(radio_cfg, code) if code else []
-        more = rb.country_stations(ma, code, cap) if code else []
-        return _dedupe(favs + more, cap), word
+        if code:
+            out.extend(favorites.by_country(radio_cfg, code))
+            out.extend(rb.country_stations(ma, code, cap))
+        labels.append(word)
     if params.get("language"):
         word = params["language"]; code = config.resolve_language(radio_cfg, word)
-        favs = favorites.by_language(radio_cfg, code) if code else []
-        more = rb.language_stations(ma, code, cap) if code else []
-        return _dedupe(favs + more, cap), word
+        if code:
+            out.extend(favorites.by_language(radio_cfg, code))
+            out.extend(rb.language_stations(ma, code, cap))
+        labels.append(word)
     if params.get("genre"):
         word = params["genre"]; canonical, synonyms = config.resolve_genre(radio_cfg, word)
-        favs = favorites.by_genre(radio_cfg, synonyms)
-        more = rb.genre_stations(ma, canonical, cap)
-        return _dedupe(favs + more, cap), word
-    return [], ""
+        out.extend(favorites.by_genre(radio_cfg, synonyms))
+        out.extend(rb.genre_stations(ma, canonical, cap))
+        labels.append(word)
+    return _dedupe(out, cap), " ".join(labels)
 
 
 def _disp(station):
@@ -142,7 +193,11 @@ class RadioCapability(capability.Capability):
             LOG.info("req=%s radio mode=%s target=%r candidates=%d", rid, mode, label, len(cands))
             return {"ma": ma, "mode": mode, "candidates": cands, "label": label,
                     "dry_run": dry_run, "find_speak": d["find_speak"],
-                    "listing": listing, "favorites_speak": d.get("favorites_speak", 5)}
+                    "listing": listing, "favorites_speak": d.get("favorites_speak", 5),
+                    # The NAME that was asked for, if any. Only a name can be scored against a
+                    # station's name, so only a name request can be gated -- a genre or country
+                    # request legitimately returns stations whose names share nothing with it.
+                    "query": params.get("station") or ""}
         except Exception:
             ma.close()
             raise
@@ -200,6 +255,27 @@ class RadioCapability(capability.Capability):
                              metadata={"stations": cands, "mode": "find", "label": label})
 
             # mode == play
+            query = resolved.get("query") or ""
+            if query:
+                # Score by name and refuse to commit on a weak match when there is a real
+                # alternative. Before this, play took candidates[0] in whatever order Music
+                # Assistant returned, so an incidental substring hit on an unrelated station was
+                # indistinguishable from an exact one -- which is how a request for CHFM started
+                # Touch FM. Withholding costs the user one extra turn; guessing costs them the
+                # wrong room filling with the wrong station.
+                cands = ranking.rank_stations(query, cands)
+                if not ranking.is_confident(cands):
+                    names = ranking.ambiguous_names(cands, find_speak)
+                    if len(names) == 1:
+                        joined = names[0]
+                    else:
+                        joined = ", ".join(names[:-1]) + " or " + names[-1]
+                    spoken_text = "I'm not sure which you meant. Did you want " + joined + "?"
+                    LOG.info("req=%s radio AMBIGUOUS query=%r top=%r rank=%s offering=%d",
+                             rid, query, cands[0].get("name"), cands[0].get("_rank"), len(names))
+                    return cr.ok(self.name, rid, spoken_text, spoken_text=spoken_text,
+                                 metadata={"stations": cands, "mode": "ambiguous",
+                                           "label": label, "played": False})
             chosen = cands[0]
             disp = _disp(chosen)                 # presentation only; logs below keep the raw name
             md = {"uri": chosen["uri"], "station": disp, "source": chosen["source"], "mode": "play"}
