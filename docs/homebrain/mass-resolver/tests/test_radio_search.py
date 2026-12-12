@@ -268,6 +268,38 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertFalse(r.get("played"))
         self.assertEqual(ma.played, [])
 
+    def test_a_mid_word_substring_does_not_earn_curation(self):
+        # "star" sits inside "Mustard Radio" and "ouch" inside "Touch FM". Both score match_rank 2
+        # on CLEANED text, with no compaction involved -- so an unpadded substring test handed
+        # them full trust and played an unrelated favourite uncontested.
+        for query, fav in (("star", "Mustard Radio"), ("ouch", "Touch FM"), ("hit", "White Radio")):
+            cfg = dict(RC)
+            cfg["favorites"] = [{"name": fav, "uri": "library://radio/55", "country": "ca",
+                                 "language": "en", "genres": ["pop"]}]
+            cfg["aliases"] = {}
+            ma = ScriptedMA({})
+            r = play(ma, {"station": query}, cfg)
+            self.assertFalse(r.get("played"), "%r must not play %r" % (query, fav))
+
+    def test_a_partial_word_does_not_earn_curation(self):
+        # Padding only the LEFT side would let a query match the START of an interior word:
+        # " jaz" sits in " 101 smooth jazz". It is a word fragment, not a word, and match_rank
+        # scores it 2 -- so the gate must judge it rather than curation waving it through.
+        cfg = dict(RC)
+        cfg["favorites"] = [{"name": "101 SMOOTH JAZZ", "uri": "library://radio/2",
+                             "country": "us", "language": "en", "genres": ["jazz"]}]
+        cfg["aliases"] = {}
+        ma = ScriptedMA({})
+        r = play(ma, {"station": "jaz"}, cfg)
+        self.assertFalse(r.get("played"))
+
+    def test_a_whole_word_match_still_earns_curation(self):
+        # The padded test must not break the legitimate case it exists to allow.
+        ma = ScriptedMA({"smooth jazz": [rb_item("u1", "Smooth Jazz")]})
+        r = play(ma, {"station": "smooth jazz"})
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "library://radio/2")
+
     def test_an_exactly_named_favourite_plays(self):
         # The flag still has to be earned somewhere: naming a favourite outright is the case it
         # exists for.

@@ -117,6 +117,12 @@ text. Scoring the raw text was a real defect caught in review: an alias exists p
 that text unusable, so `C H F M` scores `None` against `Star 95.9` and the gate withheld the very
 station the alias had just identified correctly.
 
+⚠️ **A curated station now outranks a better-scoring stranger.** Ranking sorts curated first so
+that ordering and the gate agree — `is_confident()` only ever inspects the top candidate. So for
+the query *"Kiss FM"*, a configured favourite *"Kiss FM Romania"* wins over a RadioBrowser result
+named exactly *"Kiss FM"*. This matches the pre-existing favourites-first behaviour rather than
+changing it, but it is a deliberate choice and not an accident.
+
 ⚠️ **Stopping at the first non-empty probe can suppress a better repair.** A junk hit on the raw
 spoken text ends the search before the normalised form is tried, so the repaired query never runs.
 The gate then asks rather than playing, which is the safe outcome — but it is a worse answer than

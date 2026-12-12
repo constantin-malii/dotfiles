@@ -76,7 +76,11 @@ def _matched_as_words(query, name):
     n = match.clean(name)
     if not q or not n:
         return False
-    if n == q or n.startswith(q) or q in n:
+    # The substring test is PADDED, so it only matches on word boundaries. A bare `q in n` is a
+    # raw substring on cleaned text and reopens the incident shape without needing compact() at
+    # all: "star" sits inside "Mustard Radio", "ouch" inside "Touch FM", "hit" inside "White
+    # Radio". Each scores match_rank 2, so each would have been handed full trust.
+    if n == q or n.startswith(q) or (" " + q + " ") in (" " + n + " "):
         return True
     return all(w in n.split() for w in q.split())
 
