@@ -57,11 +57,17 @@ TOKEN_FILE_ENV = "DOTFILES_GH_TOKEN_FILE"  # noqa: S105 - variable name, not a t
 TOKEN_PROPERTY = "api_token"  # noqa: S105 - property name, not a token
 DEFAULT_TOKEN_FILE = Path.home() / ".github-personal" / ".credentials-dotfiles"
 
-# Read operations plus PR creation. No merge, no close, no edit of anything else: this
-# wrapper's token cannot merge anyway, and a short list is easier to reason about than a
-# long one. Add to this only with a reason.
+# Read operations plus PR creation and description edits. No merge, no close: this wrapper's
+# token cannot merge anyway, and a short list is easier to reason about than a long one. Add to
+# this only with a reason.
+#
+# `pr edit` is here because a PR description goes stale as review changes the branch under it,
+# and a stale description is read as the truth by whoever reviews next. It stays confined: the
+# repository is pinned, `--repo` is refused, and the token is Pull requests WRITE with no
+# Contents write, so it cannot merge, push or delete a branch.
 ALLOWED: tuple[tuple[str, ...], ...] = (
     ("pr", "create"),
+    ("pr", "edit"),
     ("pr", "view"),
     ("pr", "list"),
     ("pr", "status"),
@@ -203,7 +209,8 @@ def self_test() -> int:
         except Refused as exc:
             check(f"{label} names no value", "abc" not in str(exc))
 
-    for args in (["pr", "create"], ["pr", "list"], ["pr", "view", "76"]):
+    for args in (["pr", "create"], ["pr", "list"], ["pr", "view", "76"],
+                 ["pr", "edit", "78", "--body-file", "x.md"]):
         try:
             check_arguments(args)
         except Refused:
@@ -217,6 +224,9 @@ def self_test() -> int:
         ["pr", "create", "-R", "x/y"],
         ["pr", "create", "-Rx/y"],            # short flag with attached value
         ["pr", "create", "--delete-branch"],
+        ["pr", "edit", "78", "--repo", "x/y"],   # the pin holds for edits too
+        ["pr", "edit", "78", "-Rx/y"],
+        ["pr", "close", "78"],                   # widening to edit must not widen to close
         [],
     ):
         try:
