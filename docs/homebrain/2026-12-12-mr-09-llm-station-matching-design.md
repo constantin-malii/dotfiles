@@ -59,19 +59,26 @@ Replace "VERBATIM as the user said it" with a normalising instruction:
 > use it.
 
 - **Cost:** one HA script field description. No resolver change.
-- **Catches:** every failure in the table above.
+- **Expected to catch — untested:** every failure in the table above. No probe has been run; §6
+  decides whether this is worth anything on its own.
 - **Risk:** the agent invents a plausible-but-wrong name, and unlike today's verbatim string there is no
   second chance. Mitigated by lever 2.
-- ⚠️ gpt-4o-mini does the mechanical conversions reliably; whether it knows *Star 95.9 = CHFM = Calgary*
-  is **unverified** and must be tested, not assumed.
+- ⚠️ **Both halves are unverified.** Neither that gpt-4o-mini does the mechanical conversions
+  (digits, call letters) reliably, nor that it knows *Star 95.9 = CHFM = Calgary*. No probe is
+  recorded anywhere in this repo. The mechanical half is the more plausible of the two, and that
+  is a prior, not a result — §6 asks exactly this.
 
 ### Lever 2 — Let the agent offer several candidates, not one
 
 Add an optional `station_alternates` field: *"2–3 alternative spellings, most likely first."* The resolver
 tries each in order until one returns candidates.
 
-- Keeps the verbatim string as one candidate, so a hallucinated name **costs nothing** — this is what makes
-  lever 1 safe.
+- Keeps the verbatim string as one candidate. ⚠️ **"Costs nothing" only holds with an ordering
+  guarantee.** Candidates are tried in order and the first one with hits wins, so if an invented
+  name happens to substring-match a *different* real station in the global directory, that station
+  plays and the verbatim candidate is never reached — the same "wrong station, silently" failure as
+  the `chfm` hijack. **The verbatim string must be tried first**, or the alternates must be ranked
+  rather than taken in order. §4 leans on this claim, so it has to be built, not assumed.
 - Bounded: cap at 3, same search path, no new provider calls on the happy path.
 - **This is the lever that actually buys LLM reasoning**, rather than swapping one brittle string for another.
 
@@ -94,8 +101,14 @@ exclusive. Searching `star` globally returns 60 stations; `star` + Canada finds 
 
 ### Non-lever, worth noting
 
-The house agent is **gpt-4o-mini**, chosen mid-2024. A newer model would do levers 1 and 2 materially
-better for identical wiring. That is a config change, not a design change.
+The house agent is **gpt-4o-mini** (`ONBOARDING.md` §Conversation agents; split recorded in
+`2026-08-03-agent-split-routing-adr.md`, integration added 2026-06-27/28 — mid-2024 is the model's
+release date, not the house's choice date). A newer model would plausibly do levers 1 and 2 better
+for identical wiring. That is a config change, not a design change.
+
+Note the house also runs `conversation.openai_conversation_2` (gpt-4o) on a second wake word. It has
+**no tools**, so it never reaches `play_radio` and is irrelevant here — but "the house agent is
+gpt-4o-mini" is a simplification, not the whole picture.
 
 ## 4. Recommendation
 
@@ -112,7 +125,7 @@ Aliases stay for genuine oddities only (`norok`), not as the primary mechanism.
 | Gate | Check |
 |---|---|
 | G1 | Agreed wording for the `station` description and `station_alternates`, reviewed before any HA edit |
-| G2 | Resolver tries alternates in order, stops at the first hit; unit tests incl. the empty/absent case |
+| G2 | Resolver tries the **verbatim string first**, then the alternates, stopping at the first hit; unit tests incl. the empty/absent case, and one proving a wrong alternate cannot pre-empt the verbatim match |
 | G3 | **No regression** on the 17 existing favourites and their `say_as` handles — full `test_radio.py` + `test_favorites.py` |
 | G4 | Script backup to `~/script_backups/*.preMR09.json` before the HA change |
 | G5 | Live check by `dry_run` for: Star 95.9, CHFM, christmas radio, russian songs, jazz, Costa Mix |

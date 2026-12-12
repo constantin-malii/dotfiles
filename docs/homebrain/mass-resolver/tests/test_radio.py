@@ -291,10 +291,30 @@ class ShippedAliasTest(unittest.TestCase):
             self.assertEqual(self._alias(spoken), "Star 95.9", spoken)
 
     def test_alias_target_is_a_name_radiobrowser_can_actually_match(self):
-        # The directory name is 'CHFM-FM "Star 95.9" Calgary, AB'; a substring search for
-        # "Star 95.9" hits it. Guards against someone "tidying" the target to e.g. "CHFM".
+        # RadioBrowser matches by literal substring, so the alias TARGET has to occur in the
+        # directory name or the rewrite buys nothing. Reads the shipped config: an earlier
+        # version of this test compared two literals written three lines apart and passed even
+        # when every target was retargeted to "CHFM".
         directory_name = 'CHFM-FM "Star 95.9" Calgary, AB'
-        self.assertIn("Star 95.9", directory_name)
+        for key in ("chfm", "star ninety five nine"):
+            self.assertIn(self.cfg["aliases"][key], directory_name, key)
+
+    def test_short_call_sign_key_does_not_hijack_other_stations(self):
+        """compact() deletes the spaces that bound a word, so a 4-char key like "chfm" is a
+        substring of compact("touch fm"), compact("beach fm"), compact("french fm") and about
+        fifteen other REAL station names. Matched as a substring it silently plays Star 95.9
+        instead of what was asked for -- a wrong action, not an honest miss, and the only trace
+        is one line in resolver.log. These all resolved to Star 95.9 before the token-run fix."""
+        for spoken in ("touch fm", "beach fm", "french fm", "czech fm", "church fm",
+                       "dutch fm", "munich fm", "zurich fm", "tech fm", "switch fm",
+                       "coach fm", "watch fm", "stretch fm", "play Beach FM please"):
+            self.assertEqual(self._alias(spoken), spoken, spoken)
+
+    def test_short_key_still_survives_a_wrapper(self):
+        # The agent wraps names: 'Play Russian songs.' is a real logged query. A whole-token
+        # run must still match, or the fix above would trade one failure for another.
+        for spoken in ("play C.H.F.M.", "play chfm", "chfm please"):
+            self.assertEqual(self._alias(spoken), "Star 95.9", spoken)
 
     def test_existing_aliases_still_resolve(self):
         self.assertEqual(self._alias("norok"), "Radio Noroc Moldova")
@@ -303,8 +323,10 @@ class ShippedAliasTest(unittest.TestCase):
     def test_unrelated_queries_are_not_swallowed(self):
         # NB "russian radio" is deliberately absent: it is the say_as handle of Русское Радио and
         # SHOULD resolve. These are strings no alias may touch -- "christmas radio" above all,
-        # since it is the query that already works (resolver.log 2026-12-10, candidates=4), and
-        # "star wars soundtrack" guards the new star/CHFM keys against over-firing.
+        # since it is the query that already works (resolver.log 2026-12-10, candidates=4).
+        # "star wars soundtrack" exercises only the `star …` keys; over-firing of the short
+        # `chfm` key is covered by test_short_call_sign_key_does_not_hijack_other_stations,
+        # because this list never did cover it despite once claiming to.
         for spoken in ("jazz", "christmas radio", "star wars soundtrack", "bbc world service"):
             self.assertEqual(self._alias(spoken), spoken, spoken)
 

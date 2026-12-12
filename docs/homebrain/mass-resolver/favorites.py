@@ -40,6 +40,34 @@ def _alias_map(radio_cfg):
 
 
 _MIN_ALIAS_KEY = 4          # shorter keys would collide with ordinary words inside a long query
+# ...and 4 is not enough for a SUBSTRING match, because compact() deletes the spaces that would
+# have bounded the word. "chfm" (the spelled-out call sign "C H F M") is a substring of
+# compact("touch fm"), compact("beach fm"), compact("french fm"), compact("church fm") and about
+# fifteen other real station names -- so as a substring key it silently hijacks them. A short key
+# is still safe as a WHOLE-query match, which is how "C H F M" has to resolve anyway, so the two
+# thresholds are separate. Every other key in radio.json compacts to 5+; this bites only the ones
+# that are exactly as long as a spelled-out call sign.
+_MIN_SUBSTRING_KEY = 5
+
+
+def _token_runs(ql):
+    """Every contiguous run of whitespace-separated tokens, compacted.
+
+    This is the boundary that compact() destroys. "play C.H.F.M." yields {"play", "chfm",
+    "playchfm"} -- so a 4-char key matches the run it actually spells. "touch fm" yields
+    {"touch", "fm", "touchfm"} and matches nothing, because "chfm" is not a run there, only an
+    offset inside one. The agent does wrap station names ("Play Russian songs." is a real logged
+    query), so a short key has to survive the wrapping without matching mid-word.
+    """
+    toks = [t for t in (ql or "").split() if t]
+    runs = set()
+    for i in range(len(toks)):
+        acc = ""
+        for j in range(i, len(toks)):
+            acc += compact(toks[j])
+            if acc:
+                runs.add(acc)
+    return runs
 
 
 def match_alias(aliases, query, substring=False):
@@ -62,14 +90,27 @@ def match_alias(aliases, query, substring=False):
     # Longest key first so the most specific alias wins; then alphabetical, so equal-length keys
     # resolve the same way on every run rather than inheriting dict order.
     ordered = sorted(lowered.keys(), key=lambda x: (-len(x), x))
+    # Compacted-exact, in BOTH modes. This is a whole-query match -- the query IS the key once
+    # punctuation and spacing are discarded ("C H F M", "C.H.F.M.") -- so there is nothing for a
+    # short key to collide with, and it must run before the substring pass below rather than
+    # being folded into it.
+    for k in ordered:
+        if qc and compact(k) == qc:
+            return lowered[k]
     if not substring:
-        for k in ordered:
-            if qc and compact(k) == qc:
-                return lowered[k]
         return None
+    # Token-run exact: safe for a short key, because the key must spell whole tokens rather than
+    # land mid-word. This is what lets "C H F M" survive a "play …" wrapper without "touch fm"
+    # resolving to the same station.
+    runs = _token_runs(ql)
     for k in ordered:
         kc = compact(k)
-        if len(kc) < _MIN_ALIAS_KEY:
+        if len(kc) >= _MIN_ALIAS_KEY and kc in runs:
+            LOG.info("radio alias matched %r as whole words in %r -> %r", k, q, lowered[k][1])
+            return lowered[k]
+    for k in ordered:
+        kc = compact(k)
+        if len(kc) < _MIN_SUBSTRING_KEY:
             continue
         if k in ql or (kc and kc in qc):
             LOG.info("radio alias matched %r inside %r -> %r", k, q, lowered[k][1])
