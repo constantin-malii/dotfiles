@@ -117,6 +117,19 @@ text. Scoring the raw text was a real defect caught in review: an alias exists p
 that text unusable, so `C H F M` scores `None` against `Star 95.9` and the gate withheld the very
 station the alias had just identified correctly.
 
+⚠️ **An alias vouches for its target's words, not for every hit on them — accepted.** Searching an
+alias target returns more than the target: `Star 95.9` also returns `Superstar 95.9`. Curation is
+therefore earned by the same word-boundary test favourites use, so `Superstar 95.9` falls to the
+gate. But `Mega Star 95.9 FM` **does** still earn it, because the target's words are all present on
+boundaries. That is a judgement call, accepted deliberately: the words are there, and tightening
+further would start refusing legitimate regional variants.
+
+⚠️ **An alias to a station whose returned name shares no text with the target is offered, not
+played** — a Cyrillic name, say. There is no evidence such a hit is the right station, only that MA
+returned it for that search, and trusting that is the provenance-not-match mistake that produced
+five separate wrong-station defects here. Cost: one extra turn, for an alias pointing at a station
+that is not a favourite. Remedy for anyone who hits it: add the station as a favourite.
+
 ⚠️ **A curated station now outranks a better-scoring stranger.** Ranking sorts curated first so
 that ordering and the gate agree — `is_confident()` only ever inspects the top candidate. So for
 the query *"Kiss FM"*, a configured favourite *"Kiss FM Romania"* wins over a RadioBrowser result

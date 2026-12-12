@@ -57,12 +57,6 @@ def _name_probes(radio_cfg, q):
     return probes[:_MAX_NAME_PROBES]
 
 
-def _curate(stations):
-    """Mark stations a human vouched for FOR THIS PHRASE. ranking.is_confident() trusts this flag
-    -- and only this flag -- on faith, so it must never be granted on a guess."""
-    return [dict(s, _curated=True) for s in stations]
-
-
 def _matched_as_words(query, name):
     """Did `query` match `name` as WORDS, rather than as a fragment of letter soup?
 
@@ -133,8 +127,13 @@ def _by_name(ma, radio_cfg, q, cap):
         hits = rb.search(ma, p, cap)
         if not hits:
             continue
-        # A hit found through the alias carries the alias author's authority, not MA's guess.
-        out.extend(_curate(hits) if (alias and p == alias and alias != q) else hits)
+        # A hit found through the alias carries the alias author's authority -- but only as far as
+        # the author actually went. They vouched that the phrase means the TARGET station, not
+        # that every Music Assistant substring hit on that target is it. Searching "Star 95.9"
+        # also returns "Superstar 95.9", which curating blindly played for "chfm". So an alias hit
+        # earns the flag through the same test as a favourite, and anything else falls to the gate.
+        out.extend(_curate_named(radio_cfg, q, hits)
+                   if (alias and p == alias and alias != q) else hits)
         return out, p
     return out, q
 

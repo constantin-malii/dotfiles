@@ -268,6 +268,30 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertFalse(r.get("played"))
         self.assertEqual(ma.played, [])
 
+    def test_an_alias_does_not_vouch_for_every_hit_on_its_target(self):
+        # FIFTH instance of the class. The alias author said the phrase means "Star 95.9"; they
+        # did not say that every MA substring hit on that string is it. Searching the target also
+        # returns "Superstar 95.9" (rank 2, no word boundary), which curating blindly played.
+        cfg = dict(RC); cfg["aliases"] = {"chfm": "Star 95.9"}
+        ma = ScriptedMA({"Star 95.9": [rb_item("u1", "Superstar 95.9")]})
+        r = play(ma, {"station": "chfm"}, cfg)
+        self.assertFalse(r.get("played"))
+        self.assertEqual(ma.played, [])
+
+    def test_an_alias_still_vouches_for_a_word_boundary_hit_on_its_target(self):
+        # The flag must remain earnable, or alias curation does nothing at all.
+        #
+        # "Radio Star 95.9" carries the target as WORDS but is not anchored -- match_rank 2, below
+        # the gate's threshold -- so only curation can play it. An earlier version of this test
+        # used "Star 95.9 Calgary", which is a rank-1 prefix the gate accepts on its own, so it
+        # passed whether or not alias hits were curated at all.
+        cfg = dict(RC); cfg["aliases"] = {"chfm": "Star 95.9"}
+        ma = ScriptedMA({"Star 95.9": [rb_item("u1", "Radio Star 95.9"),
+                                       rb_item("u2", "Superstar 95.9")]})
+        r = play(ma, {"station": "chfm"}, cfg)
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "radiobrowser://radio/u1")
+
     def test_a_mid_word_substring_does_not_earn_curation(self):
         # "star" sits inside "Mustard Radio" and "ouch" inside "Touch FM". Both score match_rank 2
         # on CLEANED text, with no compaction involved -- so an unpadded substring test handed
@@ -343,17 +367,21 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertIn("couldn't find a station", r["spoken"] or "")
 
-    def test_an_alias_hit_plays_even_when_the_name_cannot_be_scored(self):
-        # The live aliases include Cyrillic targets, where the returned station name shares nothing
-        # with the alias target as plain text and match_rank returns None. The alias author's
-        # intent is what makes this safe, so the hit must be marked curated -- scoring alone
-        # cannot rescue it.
+    def test_an_alias_hit_whose_name_cannot_be_scored_is_offered_not_played(self):
+        # DELIBERATE TRADE-OFF. If the station Music Assistant returns shares no text with the
+        # alias target -- a Cyrillic name, say -- there is no evidence it is the right station,
+        # only that MA returned it for that search. Trusting that is provenance-not-match, the
+        # mistake that produced five separate wrong-station defects in this change.
+        #
+        # So it is offered rather than played. The cost is one extra turn for an alias pointing at
+        # a station that is not a favourite; the fix for anyone who hits it is to add the station
+        # as a favourite, which is the curated path.
         cfg = dict(RC); cfg["aliases"] = {"russian songs": "Russkie Pesni"}
         ma = ScriptedMA({"Russkie Pesni": [rb_item("u1", "Русские Песни"),
                                            rb_item("u2", "Other Station")]})
         r = play(ma, {"station": "russian songs"}, cfg)
-        self.assertTrue(r.get("played"))
-        self.assertEqual(r["uri"], "radiobrowser://radio/u1")
+        self.assertFalse(r.get("played"))
+        self.assertTrue(r["ok"])
 
     def test_internal_annotations_do_not_leak_to_the_caller(self):
         ma = ScriptedMA({"chfm": [rb_item("u1", "Touch FM"), rb_item("u2", "Beach FM")]})
