@@ -64,22 +64,34 @@ class ConfidenceGateTest(unittest.TestCase):
         ranked = ranking.rank_stations("star 95", [st("Star 95.9"), st("Wild 95.3")])
         self.assertTrue(ranking.is_confident(ranked))
 
-    def test_single_candidate_always_plays(self):
-        # Preserves today's behaviour: with nothing to disambiguate, asking would be noise.
+    def test_a_lone_weak_candidate_is_still_withheld(self):
+        # An earlier version played any single candidate on the reasoning that there was "nothing
+        # to disambiguate". That is a different claim from "the match is good", and it reproduced
+        # the original incident exactly: one incidental substring hit, wrong station plays.
         ranked = ranking.rank_stations("chfm", [st("Touch FM")])
+        self.assertFalse(ranking.is_confident(ranked))
+
+    def test_a_lone_exact_candidate_plays(self):
+        ranked = ranking.rank_stations("Touch FM", [st("Touch FM")])
         self.assertTrue(ranking.is_confident(ranked))
 
-    def test_a_favourite_at_the_top_is_trusted(self):
+    def test_a_curated_station_at_the_top_is_trusted(self):
         # A Cyrillic-named favourite scores NO name match against its English handle, so without
-        # this rule a curated hit would be withheld. by_name() already applied the alias and
-        # say_as handles to put it here, so its presence is intentional, not coincidence.
-        ranked = [dict(st("Russkie Pesni", source="favorite"), _rank=None),
+        # this rule a hit a human explicitly configured would be withheld.
+        ranked = [dict(st("Russkie Pesni"), _rank=None, _curated=True),
                   dict(st("Russian Songs Online"), _rank=2)]
         self.assertTrue(ranking.is_confident(ranked))
 
-    def test_a_non_favourite_in_the_same_position_is_withheld(self):
-        # Mirror of the above with only `source` changed -- proves the favourite rule is what
-        # grants confidence, not the shape of the list.
+    def test_source_favorite_alone_grants_NOTHING(self):
+        # THE C1 REGRESSION. radiobrowser.station_from_item() stamps source="favorite" on ANY
+        # Music Assistant library item, including one found by nothing but MA's substring search.
+        # An earlier gate trusted that field and re-created the Touch FM bug it exists to prevent.
+        ranked = [dict(st("Touch FM", source="favorite"), _rank=2),
+                  dict(st("Beach FM"), _rank=2)]
+        self.assertFalse(ranking.is_confident(ranked))
+
+    def test_an_uncurated_station_in_the_same_position_is_withheld(self):
+        # Mirror of the curated case with only the flag removed.
         ranked = [dict(st("Russkie Pesni"), _rank=None),
                   dict(st("Russian Songs Online"), _rank=2)]
         self.assertFalse(ranking.is_confident(ranked))

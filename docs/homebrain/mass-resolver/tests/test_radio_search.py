@@ -177,11 +177,21 @@ class ConfidenceGateTest(unittest.TestCase):
         self.assertTrue(r["played"])
         self.assertEqual(r["uri"], "radiobrowser://radio/u1")
 
-    def test_a_single_weak_candidate_still_plays(self):
-        # Nothing to disambiguate, so asking would be noise. Preserves prior behaviour.
+    def test_a_lone_weak_candidate_is_withheld_end_to_end(self):
+        # The original incident verbatim: one incidental substring hit, nothing else returned.
+        # An earlier version of the gate played it because there was "nothing to disambiguate".
         ma = ScriptedMA({"chfm": [rb_item("u1", "Touch FM")]})
         r = play(ma, {"station": "chfm"})
-        self.assertTrue(r["played"])
+        self.assertFalse(r.get("played"))
+        self.assertEqual(ma.played, [])
+
+    def test_a_library_item_does_not_sneak_past_the_gate(self):
+        # C1: station_from_item() stamps source="favorite" on any MA library item, so a gate keyed
+        # on that field would play this.
+        lib = dict(rb_item("u1", "Touch FM"), provider="library")
+        ma = ScriptedMA({"chfm": [lib, rb_item("u2", "Beach FM")]})
+        r = play(ma, {"station": "chfm"})
+        self.assertFalse(r.get("played"))
 
     def test_a_genre_request_is_never_gated(self):
         # Genre results legitimately share no words with the query. Gating them would break every
@@ -200,6 +210,78 @@ class ConfidenceGateTest(unittest.TestCase):
         r = play(ma, {"station": "chfm", "mode": "find"})
         self.assertTrue(r["ok"])
         self.assertEqual(len(r["stations"]), 2)
+
+    def test_an_alias_hit_plays_and_is_not_second_guessed(self):
+        # C3: the gate scored the RAW spoken text, but the candidates came from the ALIAS probe.
+        # match_rank("C H F M", "Star 95.9") is None, so the gate withheld the very station the
+        # alias had just correctly identified -- defeating the whole point of the change.
+        cfg = dict(RC); cfg["aliases"] = {"chfm": "Star 95.9"}
+        ma = ScriptedMA({"Star 95.9": [rb_item("u1", "Star 95.9"),
+                                       rb_item("u2", "Star 95.9 Calgary")]})
+        r = play(ma, {"station": "C H F M"}, cfg)
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "radiobrowser://radio/u1")
+
+    def test_a_repaired_probe_is_scored_against_the_repaired_form(self):
+        # Same bug, non-alias route: the hits came from "star 95.9", so that is what they must be
+        # scored against -- not the mangled text that found nothing.
+        ma = ScriptedMA({"star 95.9": [rb_item("u1", "Star 95.9"), rb_item("u2", "Star 95.9 FM")]})
+        r = play(ma, {"station": "star ninety-five point nine"})
+        self.assertTrue(r.get("played"))
+
+    def test_a_failed_station_lookup_does_not_play_a_genre_favourite(self):
+        # I1: with fan-out, a station miss falls through to genre favourites. Those carry
+        # source="favorite" and no name match, so a gate keyed on that field played an unrelated
+        # station on the weakest possible evidence -- worse than the honest miss it replaced.
+        ma = ScriptedMA({}, browse=[])
+        r = play(ma, {"station": "zzz nonexistent", "genre": "jazz"})
+        self.assertFalse(r.get("played"))
+        self.assertEqual(ma.played, [])
+
+    def test_the_question_strips_bitrate_cruft_from_names(self):
+        # I2: the question is spoken aloud and must be answerable. RadioBrowser names carry
+        # quality suffixes that Piper reads out literally, so the question went through the same
+        # _disp()/_spoken() discipline every other speech path here already used.
+        #
+        # NOTE the limit: a Cyrillic RadioBrowser result has no say_as handle to fall back on, so
+        # it is still spoken raw. That is a gap in the directory data, not something this path can
+        # repair -- only curated favourites carry handles.
+        # "ukraine" sits MID-name in both, so neither is anchored and the gate asks.
+        ma = ScriptedMA({"ukraine": [rb_item("u1", "Hit FM (UKraine) - 128kb/s"),
+                                     rb_item("u2", "Radio Ukraine 320kbps")]})
+        r = play(ma, {"station": "ukraine"})
+        self.assertFalse(r.get("played"))
+        self.assertNotIn("128kb/s", r["spoken"])
+        self.assertNotIn("320kbps", r["spoken"])
+        self.assertIn("Hit FM (UKraine)", r["spoken"])
+
+    def test_a_configured_favourite_plays_despite_a_weak_name_score(self):
+        # A favourite is matched by by_name(), which applies say_as handles -- so its NAME need not
+        # score well against what was said. "smooth jazz" is only a mid-name substring of
+        # "101 SMOOTH JAZZ" (rank 2), which is below the anchored threshold, so without the
+        # curated flag a station the owner explicitly configured would be withheld.
+        ma = ScriptedMA({"smooth jazz": [rb_item("u1", "Smoothest Jazz Radio")]})
+        r = play(ma, {"station": "smooth jazz"})
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "library://radio/2")
+
+    def test_an_alias_hit_plays_even_when_the_name_cannot_be_scored(self):
+        # The live aliases include Cyrillic targets, where the returned station name shares nothing
+        # with the alias target as plain text and match_rank returns None. The alias author's
+        # intent is what makes this safe, so the hit must be marked curated -- scoring alone
+        # cannot rescue it.
+        cfg = dict(RC); cfg["aliases"] = {"russian songs": "Russkie Pesni"}
+        ma = ScriptedMA({"Russkie Pesni": [rb_item("u1", "Русские Песни"),
+                                           rb_item("u2", "Other Station")]})
+        r = play(ma, {"station": "russian songs"}, cfg)
+        self.assertTrue(r.get("played"))
+        self.assertEqual(r["uri"], "radiobrowser://radio/u1")
+
+    def test_internal_annotations_do_not_leak_to_the_caller(self):
+        ma = ScriptedMA({"chfm": [rb_item("u1", "Touch FM"), rb_item("u2", "Beach FM")]})
+        r = play(ma, {"station": "chfm"})
+        for s in r["stations"]:
+            self.assertEqual([k for k in s if k.startswith("_")], [])
 
     def test_ambiguous_answer_names_the_alternatives(self):
         ma = ScriptedMA({"chfm": [rb_item("u1", "Touch FM"), rb_item("u2", "Beach FM 106.3")]})

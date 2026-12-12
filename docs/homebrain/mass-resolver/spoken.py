@@ -19,6 +19,11 @@ _TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
           "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19}
 _TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
          "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_SCALES = {"hundred": 100, "thousand": 1000}
+
+
+def _is_number_word(t):
+    return t in _ONES or t in _TEENS or t in _TENS or t in _SCALES
 
 # "ninety-five" arrives hyphenated from Whisper as often as spaced.
 _SPLIT_RE = re.compile(r"[\s\-]+")
@@ -44,32 +49,59 @@ def _fuse_numbers(toks):
     out = []
     i = 0
     n = len(toks)
+    # When a scale word has just multiplied out[-1] ("one hundred" -> 100), the NEXT number below
+    # that scale is added to it rather than concatenated: "one hundred three" is 103, not 1003.
+    pending_scale = 0
     while i < n:
         t = toks[i]
+        val = None
+        if t in _SCALES and out and out[-1][1] and "." not in out[-1][0]:
+            # 100.x and 101.x are ordinary FM frequencies and this is a natural way to say them.
+            # Without it the query is left as the useless literal "1 hundred".
+            out[-1] = (str(int(out[-1][0]) * _SCALES[t]), True)
+            pending_scale = _SCALES[t]
+            i += 1
+            continue
+        if t == "and" and pending_scale and i + 1 < n and _is_number_word(toks[i + 1]):
+            i += 1                      # "a hundred AND one" -- filler inside one spoken number
+            continue
         if t in _TENS:
             val = _TENS[t]
             if i + 1 < n and toks[i + 1] in _ONES and _ONES[toks[i + 1]] != 0:
                 val += _ONES[toks[i + 1]]
                 i += 1
-            out.append(str(val))
         elif t in _TEENS:
-            out.append(str(_TEENS[t]))
+            val = _TEENS[t]
         elif t in _ONES:
-            out.append(str(_ONES[t]))
-        elif t == "point":
-            out.append(".")
+            val = _ONES[t]
+
+        if val is not None:
+            if pending_scale and val < pending_scale:
+                out[-1] = (str(int(out[-1][0]) + val), True)
+                pending_scale = 0       # only the first remainder is additive
+            else:
+                out.append((str(val), True))
+                pending_scale = 0
+        elif t == "point" and out and out[-1][1] and i + 1 < n and _is_number_word(toks[i + 1]):
+            # Only a decimal point when it actually sits BETWEEN spoken numbers. "West Point Radio"
+            # and "Point Blank FM" are station names, and turning their "point" into "." corrupted
+            # the query outright.
+            out.append((".", True))
+            pending_scale = 0
         else:
-            out.append(t)
+            out.append((t, False))
+            pending_scale = 0
         i += 1
-    # Join adjacent numeric pieces ("9","5","9" -> "959"; "95",".","9" -> "95.9") but keep real
-    # words apart. Without this a digit run stays spaced and matches nothing.
+    # Join adjacent pieces THIS FUNCTION GENERATED ("9","5","9" -> "959"; "95",".","9" -> "95.9").
+    # Only generated pieces fuse: a digit the user already said as a digit is a real token, and
+    # fusing it corrupts the query -- "top 40 2000s" must not become "top 402000s".
     fused = []
-    for piece in out:
-        if fused and _is_num_piece(piece) and _is_num_piece(fused[-1]):
-            fused[-1] = fused[-1] + piece
+    for text, generated in out:
+        if fused and generated and fused[-1][1]:
+            fused[-1] = (fused[-1][0] + text, True)
         else:
-            fused.append(piece)
-    return fused
+            fused.append((text, generated))
+    return [text for text, _ in fused]
 
 
 def _fuse_initials(toks):
@@ -123,8 +155,17 @@ def variants(q):
     correct keeps its exact current behaviour. These rules can then only ADD reach, never remove it.
     """
     out = []
+    seen = set()
     for cand in (q, strip_article(q), normalize(q)):
         c = (cand or "").strip()
-        if c and c not in out:
-            out.append(c)
+        if not c:
+            continue
+        # De-duplicate CASE-INSENSITIVELY. normalize() lowercases, so without this every ordinary
+        # capitalised name ("Star 95.9", "Mega Hits") produced a second probe that differs only in
+        # case -- a wasted round trip on exactly the lookups that are already failing.
+        key = c.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(c)
     return out

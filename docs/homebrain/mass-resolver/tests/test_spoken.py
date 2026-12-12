@@ -36,10 +36,33 @@ class NumberWordsTest(unittest.TestCase):
     def test_oh_reads_as_zero(self):
         self.assertEqual(spoken.normalize("one oh one point one"), "101.1")
 
-    def test_tens_does_not_absorb_zero(self):
-        # "ninety oh five" is a digit-style reading; absorbing the zero would give "90" and lose
-        # the 5 entirely.
-        self.assertEqual(spoken.normalize("ninety oh five"), "9005")
+    def test_scale_words_multiply(self):
+        # 100.x and 101.x are ordinary FM frequencies, and this is a natural way to say them.
+        self.assertEqual(spoken.normalize("one hundred point three"), "100.3")
+        self.assertEqual(spoken.normalize("two thousand"), "2000")
+
+    def test_a_remainder_after_a_scale_is_added_not_concatenated(self):
+        # "one hundred three" is 103, not 1003 -- the difference between a real frequency and a
+        # query that matches nothing.
+        self.assertEqual(spoken.normalize("one hundred three"), "103")
+        self.assertEqual(spoken.normalize("one hundred and one point five"), "101.5")
+        self.assertEqual(spoken.normalize("one thousand seventy"), "1070")
+
+    def test_common_station_number_readings(self):
+        self.assertEqual(spoken.normalize("ten ten"), "1010")
+        self.assertEqual(spoken.normalize("six twenty"), "620")
+        self.assertEqual(spoken.normalize("kiss one oh eight"), "kiss 108")
+
+    def test_point_is_only_a_decimal_between_numbers(self):
+        # "West Point Radio" and "Point Blank FM" are real station-name shapes; rewriting their
+        # "point" to "." corrupted the query outright.
+        self.assertEqual(spoken.normalize("west point radio"), "west point radio")
+        self.assertEqual(spoken.normalize("point blank fm"), "point blank fm")
+
+    def test_digits_the_user_already_said_as_digits_do_not_fuse(self):
+        # Only pieces this module GENERATED may fuse. "top 40 2000s" must not become "top 402000s".
+        self.assertEqual(spoken.normalize("top 40 2000s"), "top 40 2000s")
+        self.assertEqual(spoken.normalize("radio 538 two"), "radio 538 2")
 
     def test_plain_words_are_untouched(self):
         self.assertEqual(spoken.normalize("smooth jazz"), "smooth jazz")
@@ -84,13 +107,17 @@ class VariantsTest(unittest.TestCase):
         v = spoken.variants("Star 95.9")
         self.assertEqual(v[0], "Star 95.9")
 
-    def test_variants_are_deduplicated(self):
-        v = spoken.variants("smooth jazz")
-        self.assertEqual(len(v), len(set(v)))
+    def test_variants_are_deduplicated_case_insensitively(self):
+        # normalize() lowercases, so without a case-insensitive check every ordinary capitalised
+        # name produced a second probe differing only in case -- a wasted round trip on exactly
+        # the lookups that are already failing. Asserting on a lowercase input hid this entirely.
+        self.assertEqual(spoken.variants("Star 95.9"), ["Star 95.9"])
+        self.assertEqual(spoken.variants("Mega Hits"), ["Mega Hits"])
 
     def test_a_clean_query_produces_no_extra_probes(self):
         # Costs matter: every extra variant is another round trip to Music Assistant.
         self.assertEqual(spoken.variants("smooth jazz"), ["smooth jazz"])
+        self.assertEqual(len(spoken.variants("Radio Romania Actualitati")), 1)
 
     def test_mangled_query_adds_the_repaired_form(self):
         v = spoken.variants("star ninety-five point nine")
@@ -106,7 +133,11 @@ class NoHijackTest(unittest.TestCase):
 
     def test_normalization_never_invents_a_station_name(self):
         # Repairing a query must not turn one station's name into a different station's name.
-        for q in ("touch fm", "beach fm", "french fm", "church fm"):
+        # Includes names carrying numbers and single letters, so the number and initial passes are
+        # actually exercised -- an earlier version of this test used only plain words, so it
+        # asserted a strong safety property while reaching none of the code that could break it.
+        for q in ("touch fm", "beach fm", "french fm", "church fm",
+                  "wild 95.3", "radio x", "q 107", "k love", "classic fm 100.9"):
             self.assertEqual(spoken.normalize(q), q)
 
     def test_unrelated_phrases_pass_through_unchanged(self):

@@ -19,8 +19,9 @@ which had already considered and rejected that trade:
 >    the LLM mis-selecting tools (volume requests landing on `ceiling_pause`, **the wrong station
 >    played**).
 
-> Option B (LLM-first, local fallback) … trades a **safe** failure mode ("didn't understand") for an
-> **unsafe** one (**wrong action taken**).
+> **B — Invert to LLM-first, local as fallback.** Rejected: every command pays LLM latency … and
+> every utterance leaves the house. It also trades a **safe** failure mode ("didn't understand") for
+> an **unsafe** one (**wrong action taken**).
 
 That is not an abstract objection. On the same day this document was first written, a four-character
 alias key (`chfm`) substring-matched **Touch FM**, **Beach FM** and a dozen others, and the live
@@ -82,7 +83,7 @@ The directory entry is `CHFM-FM "Star 95.9" Calgary, AB`. Probing the public Rad
 how narrow the match is — only the exact `star 95.9` hits; `star 959`, `star ninety five nine`,
 `star 95.9 fm` and `star 95.9 calgary` all return **0**.
 
-### 3.2 Four structural causes, all now addressed in code
+### 3.2 Four structural causes, three now addressed in code
 
 | # | Cause | Evidence | Fixed by |
 |---|---|---|---|
@@ -111,20 +112,52 @@ name is probed as: curated alias (if one fires) → untouched original → deter
 Probing stops at the first form that finds anything, so a name that already works still costs
 exactly one round trip; only a lookup that would have failed outright pays for retries.
 
+The gate scores against **the query form that actually found the stations**, not the raw spoken
+text. Scoring the raw text was a real defect caught in review: an alias exists precisely to declare
+that text unusable, so `C H F M` scores `None` against `Star 95.9` and the gate withheld the very
+station the alias had just identified correctly.
+
+⚠️ **Fan-out concatenates, it does not intersect**, and the combined list is capped afterwards — so
+a station query that fills the cap leaves no room for the other dimensions. *"A Romanian station
+playing jazz"* therefore returns Romanian stations **or** jazz stations, not their overlap. True
+intersection is a separate change and is not claimed here.
+
 The alias leads deliberately: needing an alias is proof the raw text is bad, and because probing
 stops on the first hit, a junk match on the raw text would otherwise be taken and the alias never
 tried. *(Caught by an existing test during implementation, not by design foresight.)*
 
-**`ranking.py` — the gate.** Play requires an anchored match (`match_rank` 0 or 1), a curated
-favourite, or no alternative to choose from. Otherwise it names what it found and asks. The gate
-applies **only when a station name was requested** — genre, country and language results legitimately
-share no words with the query, and gating them would break every working category request.
+**`ranking.py` — the gate.** Exactly two ways to earn a play:
 
-**Verification.** 1097 tests green. `spoken.py`, `ranking.py` and `radio.py` were each
-mutation-checked against seeded defects — 6, 7 and 7 respectively, all caught. ⚠️ The first mutation
-run was **invalid**: a stale `__pycache__` made a clean baseline look like a failure, so those
-results were discarded and the run repeated with bytecode disabled. Nothing here has been exercised
-against the live system.
+- an **anchored** name match (`match_rank` 0 or 1 — the name *is*, or *starts with*, what was asked
+  for). Rank 2 is a bare substring, the `chfm`-inside-`Touch FM` shape, and never qualifies;
+- an explicit `_curated` mark, set only where a human vouched for the station — a favourite matched
+  by `by_name()`, or a hit found through a hand-written alias. This is needed because a curated
+  station's *name* often cannot be scored at all: the live aliases include Cyrillic targets, and
+  favourites are matched through `say_as` handles, both of which score `None`.
+
+The gate applies **only when a station name was requested** — genre, country and language results
+legitimately share no words with the query, and gating them would break every working category
+request.
+
+⚠️ **Two rules were tried and removed**, both after review found they re-created the original bug:
+
+- *"source == favorite"* — `radiobrowser.station_from_item()` stamps that field on **any** Music
+  Assistant library item, including one found by nothing but MA's own substring search. A gate
+  keyed on it played Touch FM for a `chfm` request, exactly as before.
+- *"only one candidate, so play it"* — "nothing to disambiguate" is not the same claim as "the match
+  is good". A lone incidental substring hit **is** the original incident.
+
+**Verification.** 1111 tests green; `py_compile` clean for host Python 3.5. Each module was
+mutation-checked against seeded defects — 16 after the review fixes, all caught. Against the **live
+`radio.json`**: all 17 aliases, all 17 favourites by name, and all 17 `say_as` handles still play.
+
+⚠️ Two verification failures worth recording, both caught here rather than in the field: the first
+mutation run was **invalid** (a stale `__pycache__` made a clean baseline look like a failure, so
+those results were discarded and the run repeated with bytecode disabled), and three mutations in
+the second round were **not caught**, revealing that no test exercised the curated flag through a
+real lookup. Tests were added; the gaps are closed.
+
+Nothing here has been exercised against the live system.
 
 ## 5. What is NOT built — `find_radio` (needs approval)
 
@@ -157,7 +190,10 @@ Kept for the record. **Not recommended.**
   would play it, and the verbatim candidate would never be reached — the `chfm` hijack exactly.
   Superseded by fan-out plus ranking, which compares candidates instead of racing them.
 - **Lever 3 — make a miss a conversation.** **Retained**, and is now §5 plus the gate in §4.
-- **Lever 4 — allow `country` alongside `station`.** **Built** (§4, fan-out).
+- **Lever 4 — allow `country` alongside `station`.** **Built but unreachable from the live path.**
+  The fan-out exists in `_candidates`, but `play_radio.json` instructs the agent *"PREFER the
+  station field … leave the other fields empty"* and *"Leave empty if station is set"*, so a
+  multi-dimension request cannot arrive until that file changes — which §5 defers to G7.
 
 **On the model.** The house agent is gpt-4o-mini (`ONBOARDING.md` §Conversation agents; split in the
 2026-08-03 ADR, integration added 2026-06-27/28). A newer model would plausibly do §5 better for
@@ -179,8 +215,9 @@ phrases are tried.
 
 | Gate | Check | State |
 |---|---|---|
-| G1 | Resolver suite green, including the 17 favourites and their `say_as` handles | ✅ 1097 tests |
-| G2 | Mutation-check every new module; no test that passes against its own bug | ✅ 20 seeded defects caught |
+| G1 | Resolver suite green, including the 17 favourites and their `say_as` handles | ✅ 1111 tests; live-config sweep green for 17 aliases, 17 favourites, 17 handles |
+| G2 | Mutation-check every new module; no test that passes against its own bug | ✅ 16 seeded defects caught (3 initially missed; tests added) |
+| G2a | Independent review of the change before deploy | ✅ ran; found 3 criticals, all fixed and covered |
 | G3 | Deploy backup under `~/mass-resolver/.bak/<ts>/`, and `py_compile` on host Python 3.5.2 | ⬜ |
 | G4 | Live `dry_run` for: Star 95.9, CHFM, christmas radio, russian songs, jazz, Costa Mix | ⬜ |
 | G5 | Live `dry_run` proving the gate withholds: a `chfm`-shaped request must ask, not play | ⬜ |

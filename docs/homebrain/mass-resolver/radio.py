@@ -56,8 +56,20 @@ def _name_probes(radio_cfg, q):
     return probes[:_MAX_NAME_PROBES]
 
 
+def _curate(stations):
+    """Mark stations a human vouched for, by favouriting them or by writing the alias that found
+    them. ranking.is_confident() trusts this flag -- and ONLY this flag -- on faith."""
+    return [dict(s, _curated=True) for s in stations]
+
+
 def _by_name(ma, radio_cfg, q, cap):
-    """Curated favourites, plus Music Assistant hits from the FIRST query form that finds anything.
+    """Return (stations, scoring_query).
+
+    `scoring_query` is the query form that actually produced the Music Assistant hits, and it is
+    what the confidence gate must score against. Scoring the RAW spoken text instead is wrong
+    whenever a probe other than the first one matched: an alias exists precisely to declare the raw
+    text unusable, so "C H F M" scores None against "Star 95.9" and the gate would withhold the
+    station the alias had just correctly identified.
 
     Stopping at the first non-empty probe is both cheaper and safer. Cheaper: a name that already
     works costs exactly one round trip, as it always did -- only a lookup that would otherwise have
@@ -65,27 +77,36 @@ def _by_name(ma, radio_cfg, q, cap):
     trusted, so once a form has matched, continuing would only fold in results from forms this code
     trusts LESS, giving a repaired guess a chance to compete with a station the user named exactly.
     """
-    out = list(favorites.by_name(radio_cfg, q))
+    out = _curate(favorites.by_name(radio_cfg, q))
+    alias = favorites.resolve_alias(radio_cfg, q)
     for p in _name_probes(radio_cfg, q):
         hits = rb.search(ma, p, cap)
-        if hits:
-            out.extend(hits)
-            break
-    return out
+        if not hits:
+            continue
+        # A hit found through the alias carries the alias author's authority, not MA's guess.
+        out.extend(_curate(hits) if (alias and p == alias and alias != q) else hits)
+        return out, p
+    return out, q
 
 
 def _candidates(ma, radio_cfg, params, cap):
-    """Return (ordered stations, target_label).
+    """Return (ordered stations, target_label, scoring_query).
 
     Every dimension the caller supplied contributes candidates. This used to be an exclusive
     if/elif chain, so "a Romanian station playing jazz" could only ever be searched as ONE of
     those, chosen upstream before anything was known about what exists.
+
+    ⚠️ Candidates from the dimensions are CONCATENATED, not intersected, and the whole list is
+    capped afterwards -- so a station query that fills the cap leaves no room for the others. A
+    true "Romanian AND jazz" needs intersection, which is a separate change.
     """
     out = []
     labels = []
+    scoring_query = ""
     if params.get("station"):
         word = params["station"]
-        out.extend(_by_name(ma, radio_cfg, word, cap))
+        found, scoring_query = _by_name(ma, radio_cfg, word, cap)
+        out.extend(found)
         labels.append(word)
     if params.get("country"):
         word = params["country"]; code = config.resolve_country(radio_cfg, word)
@@ -104,7 +125,7 @@ def _candidates(ma, radio_cfg, params, cap):
         out.extend(favorites.by_genre(radio_cfg, synonyms))
         out.extend(rb.genre_stations(ma, canonical, cap))
         labels.append(word)
-    return _dedupe(out, cap), " ".join(labels)
+    return _dedupe(out, cap), ", ".join(labels), scoring_query
 
 
 def _disp(station):
@@ -186,18 +207,19 @@ class RadioCapability(capability.Capability):
             # _candidates() to `return [], ""` and answer "I couldn't find a station".
             listing = (not filtered and mode == "find")
             if listing:
-                cands, label = favorites.all_favorites(radio_cfg), "favorites"
+                cands, label, scoring_query = favorites.all_favorites(radio_cfg), "favorites", ""
             else:
-                cands, label = _candidates(ma, radio_cfg, params, d["find_internal"])
+                cands, label, scoring_query = _candidates(ma, radio_cfg, params, d["find_internal"])
             dry_run = bool(params.get("dry_run"))
             LOG.info("req=%s radio mode=%s target=%r candidates=%d", rid, mode, label, len(cands))
             return {"ma": ma, "mode": mode, "candidates": cands, "label": label,
                     "dry_run": dry_run, "find_speak": d["find_speak"],
                     "listing": listing, "favorites_speak": d.get("favorites_speak", 5),
-                    # The NAME that was asked for, if any. Only a name can be scored against a
-                    # station's name, so only a name request can be gated -- a genre or country
-                    # request legitimately returns stations whose names share nothing with it.
-                    "query": params.get("station") or ""}
+                    # The query form that actually FOUND these stations -- not the raw spoken text.
+                    # Only a name can be scored against a station's name, so only a name request is
+                    # gated; a genre or country request legitimately returns stations whose names
+                    # share nothing with it, and leaves this empty.
+                    "query": scoring_query}
         except Exception:
             ma.close()
             raise
@@ -237,7 +259,7 @@ class RadioCapability(capability.Capability):
                 else:
                     spoken = "You have %d favourites. The first %d are: %s." % (total, len(names), joined)
                 return cr.ok(self.name, rid, spoken, spoken_text=spoken,
-                             metadata={"stations": cands, "mode": "find", "label": label})
+                             metadata={"stations": ranking.public(cands), "mode": "find", "label": label})
 
             if mode == "find":
                 picked = cands[:find_speak]
@@ -252,7 +274,7 @@ class RadioCapability(capability.Capability):
                     spoken = "I found " + ", ".join(said[:-1]) + " and " + said[-1] + "."
                     chat = "Here are some stations: " + ", ".join(names[:-1]) + " and " + names[-1] + "."
                 return cr.ok(self.name, rid, chat, spoken_text=spoken,
-                             metadata={"stations": cands, "mode": "find", "label": label})
+                             metadata={"stations": ranking.public(cands), "mode": "find", "label": label})
 
             # mode == play
             query = resolved.get("query") or ""
@@ -265,16 +287,19 @@ class RadioCapability(capability.Capability):
                 # wrong room filling with the wrong station.
                 cands = ranking.rank_stations(query, cands)
                 if not ranking.is_confident(cands):
-                    names = ranking.ambiguous_names(cands, find_speak)
+                    # SPEAK the handles, as every other speech path here does: a raw Cyrillic or
+                    # bitrate-suffixed directory name is unusable aloud, and a question the user
+                    # cannot repeat back would make withholding worse than guessing.
+                    names = ranking.ambiguous_names(cands, find_speak, display=_spoken)
                     if len(names) == 1:
-                        joined = names[0]
+                        spoken_text = "I found " + names[0] + ". Did you want that one?"
                     else:
                         joined = ", ".join(names[:-1]) + " or " + names[-1]
-                    spoken_text = "I'm not sure which you meant. Did you want " + joined + "?"
+                        spoken_text = "I'm not sure which you meant. Did you want " + joined + "?"
                     LOG.info("req=%s radio AMBIGUOUS query=%r top=%r rank=%s offering=%d",
                              rid, query, cands[0].get("name"), cands[0].get("_rank"), len(names))
                     return cr.ok(self.name, rid, spoken_text, spoken_text=spoken_text,
-                                 metadata={"stations": cands, "mode": "ambiguous",
+                                 metadata={"stations": ranking.public(cands), "mode": "ambiguous",
                                            "label": label, "played": False})
             chosen = cands[0]
             disp = _disp(chosen)                 # presentation only; logs below keep the raw name

@@ -40,23 +40,51 @@ def rank_stations(query, stations):
 def is_confident(ranked):
     """Is the top candidate safe to play without asking?
 
-    Deliberately conservative, but narrow: it only ever withholds a play when there is both a weak
-    top match AND something else it could have meant. With one candidate there is nothing to
-    disambiguate, so the old behaviour stands.
+    Two ways to earn a play, and no others:
+
+      _curated  -- a human in radio.json declared that this phrase means this station, by naming it
+                   a favourite or writing the alias that found it. That is a stronger statement
+                   than any score, and it is the only trust this module extends on faith.
+      _rank     -- an ANCHORED name match: the station's name is, or starts with, what was asked
+                   for. Rank 2 is a bare substring, which is the "chfm" inside "Touch FM" shape,
+                   so it never qualifies.
+
+    ⚠️ There is deliberately NO "only one candidate, so play it" rule. One weak candidate is still
+    a weak candidate: a lone incidental substring hit is EXACTLY the original incident, where a
+    request for CHFM played Touch FM and nothing else had come back. "Nothing to disambiguate" is
+    not the same claim as "the match is good", and the honest answer to a poor lone match is to
+    confirm it, not to act on it.
+
+    ⚠️ And NO rule keyed on source == "favorite". That field does not mean curated:
+    radiobrowser.station_from_item() sets it for ANY Music Assistant library item, including one
+    found by nothing but MA's own substring search. An earlier version of this gate trusted it and
+    re-created the very bug it exists to prevent.
     """
     if not ranked:
         return False
-    if len(ranked) == 1:
-        return True
     top = ranked[0]
-    # Favourites are hand-curated and matched by by_name(), which already applies the alias and
-    # say_as handles. A favourite reaching the top is an intentional hit, not a coincidence.
-    if top.get("source") == "favorite":
+    if top.get("_curated"):
         return True
     r = top.get("_rank")
     return r is not None and r <= CONFIDENT_RANK
 
 
-def ambiguous_names(ranked, cap):
-    """The names to offer when is_confident() says no."""
-    return [s.get("name") or "" for s in (ranked or [])[:cap] if s.get("name")]
+def ambiguous_names(ranked, cap, display=None):
+    """The names to offer when is_confident() says no.
+
+    `display` must be the caller's speech-facing name function. Raw directory names are not
+    speakable -- Cyrillic is mangled by Piper and unrepeatable by the user, and RadioBrowser names
+    carry bitrate cruft ("Hit FM (UKraine) - 128kb/s") -- so a question built from them cannot be
+    answered, which would make withholding the play strictly worse than guessing.
+    """
+    out = []
+    for s in (ranked or [])[:cap]:
+        n = display(s) if display else (s.get("name") or "")
+        if n:
+            out.append(n)
+    return out
+
+
+def public(stations):
+    """Strip this module's internal annotations before a station leaves the resolver."""
+    return [dict((k, v) for k, v in s.items() if not k.startswith("_")) for s in (stations or [])]
