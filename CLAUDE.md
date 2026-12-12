@@ -56,6 +56,33 @@ Always:
 - No `Co-Authored-By: Claude` lines in commits
 - Write commit messages as if authored by a human developer
 
+**`main` is protected — every change reaches it by PR.** A direct `git push origin main` is
+blocked by a hook.
+
+**Opening a PR: use `claude/scripts/gh-dotfiles.py`, never plain `gh`.** This machine's `gh` is
+authenticated as the **work** account `constantinmalii`, which has only read access to
+`constantin-malii/dotfiles` (`push: false`), so `gh pr create` fails with a permissions error that
+looks like a bug and isn't. Pushing is unaffected — that goes over SSH (`github-work` → `id_work`),
+which does have write.
+
+```bash
+python ~/.claude/scripts/gh-dotfiles.py --check                 # confirm the token and account
+python ~/.claude/scripts/gh-dotfiles.py pr create --base main \
+    --head <branch> --title "..." --body-file <path>
+python ~/.claude/scripts/gh-dotfiles.py --self-test             # offline; no token needed
+```
+
+The wrapper reads a fine-grained token from `~/.github-personal/.credentials-dotfiles`
+(property `api_token`; override with `DOTFILES_GH_TOKEN_FILE`), scrubs every `GH_*`/`GITHUB_*`
+variable from the child environment so the work credentials cannot leak in, pins `GH_REPO`,
+verifies the login is `constantin-malii` before every call, and allows only a short list of
+subcommands. **The token is Metadata read + Contents read + Pull requests write — deliberately no
+Contents write**, so it cannot push, delete branches or merge. Widening it widens every call.
+
+⚠️ The token file is separate from `~/.github-personal/.credentials` (the clsk token, scoped to a
+different repository) so the two expire and are revoked independently. Never print either, and
+never pass a token on a command line.
+
 ---
 
 ## Shell Config
