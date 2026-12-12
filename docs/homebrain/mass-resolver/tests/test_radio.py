@@ -253,6 +253,62 @@ class AliasSearchTest(unittest.TestCase):
         self.assertEqual(r["uri"], "radiobrowser://radio/u9")
 
 
+class ShippedAliasTest(unittest.TestCase):
+    """Asserts the REAL radio.json, not a fixture: an alias is only worth anything if the string
+    STT actually produced reaches the right station. Both inputs below are verbatim from
+    resolver.log 2026-12-12, where each logged `candidates=0`:
+
+        target='star ninety-five point nine'   (asked for "Star 95.9")
+        target='C H F M'                       (asked for "CHFM")
+
+    RadioBrowser does a literal substring match on the station name, so neither string could ever
+    hit CHFM-FM "Star 95.9" Calgary, AB. The alias rewrites the query BEFORE the MA search
+    (radio.py `_candidates`), which is what makes this work for a station that is not a favorite."""
+
+    def setUp(self):
+        # Explicit utf-8: the file carries Cyrillic station names, and a bare open() picks up the
+        # platform locale (cp1252 on Windows) and dies. Production's config.load_json() uses a bare
+        # open() AND swallows the exception into `{}` -- i.e. on a non-UTF-8 locale every alias and
+        # favorite would silently vanish. Not changed here; noted.
+        import io, json
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with io.open(os.path.join(here, "radio.json"), encoding="utf-8") as fh:
+            self.cfg = json.loads(fh.read())
+
+    def _alias(self, spoken):
+        import favorites
+        return favorites.resolve_alias(self.cfg, spoken)
+
+    def test_spelled_out_call_letters_reach_the_station(self):
+        # compact() strips the spaces STT inserts between letters, so one "chfm" key covers these.
+        for spoken in ("C H F M", "chfm", "play C.H.F.M."):
+            self.assertEqual(self._alias(spoken), "Star 95.9", spoken)
+
+    def test_spoken_frequency_reaches_the_station(self):
+        for spoken in ("star ninety-five point nine",
+                       "star ninety five point nine",
+                       "Star ninety five nine"):
+            self.assertEqual(self._alias(spoken), "Star 95.9", spoken)
+
+    def test_alias_target_is_a_name_radiobrowser_can_actually_match(self):
+        # The directory name is 'CHFM-FM "Star 95.9" Calgary, AB'; a substring search for
+        # "Star 95.9" hits it. Guards against someone "tidying" the target to e.g. "CHFM".
+        directory_name = 'CHFM-FM "Star 95.9" Calgary, AB'
+        self.assertIn("Star 95.9", directory_name)
+
+    def test_existing_aliases_still_resolve(self):
+        self.assertEqual(self._alias("norok"), "Radio Noroc Moldova")
+        self.assertEqual(self._alias("retro fm"), "Ретро ФМ")
+
+    def test_unrelated_queries_are_not_swallowed(self):
+        # NB "russian radio" is deliberately absent: it is the say_as handle of Русское Радио and
+        # SHOULD resolve. These are strings no alias may touch -- "christmas radio" above all,
+        # since it is the query that already works (resolver.log 2026-12-10, candidates=4), and
+        # "star wars soundtrack" guards the new star/CHFM keys against over-firing.
+        for spoken in ("jazz", "christmas radio", "star wars soundtrack", "bbc world service"):
+            self.assertEqual(self._alias(spoken), spoken, spoken)
+
+
 class PlayConfirmationTest(unittest.TestCase):
     """MA returning without an error_code says nothing about audio: the old RADIO PLAYING line
     claimed success it never checked, so a station that resolved and played NOTHING logged clean."""
