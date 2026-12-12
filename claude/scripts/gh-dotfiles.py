@@ -67,12 +67,17 @@ ALLOWED: tuple[tuple[str, ...], ...] = (
     ("pr", "status"),
     ("pr", "diff"),
     ("repo", "view"),
-    ("api", "user"),
 )
 
 # `--repo` would defeat the pinned repository. The others are destructive and the token
 # cannot perform them, but refusing early gives a clear message instead of a 403.
-REFUSED_FLAGS = ("--repo", "-R", "--delete-branch", "--admin", "--auto")
+#
+# Compared by FLAG NAME, not by whole argument: gh accepts `--repo=owner/name`, so a
+# membership test against the raw args (`"--repo" in args`) refuses `--repo x/y` and waves
+# `--repo=x/y` straight through. Short flags take an attached value too (`-Rowner/name`),
+# which is why those are matched by prefix.
+REFUSED_FLAGS = ("--repo", "--delete-branch", "--admin", "--auto")
+REFUSED_SHORT_PREFIXES = ("-R",)
 
 ROOT = Path(__file__).resolve().parent
 
@@ -138,9 +143,13 @@ def child_environment(environ: Mapping[str, str], token: str) -> dict[str, str]:
 def check_arguments(args: Sequence[str]) -> None:
     if not args:
         raise Refused("no gh arguments given")
-    for flag in REFUSED_FLAGS:
-        if flag in args:
-            raise Refused(f"{flag} is refused: the repository is pinned to {REPO}")
+    for arg in args:
+        name = arg.split("=", 1)[0]          # `--repo=x/y` carries its value in the token
+        if name in REFUSED_FLAGS:
+            raise Refused(f"{name} is refused: the repository is pinned to {REPO}")
+        for short in REFUSED_SHORT_PREFIXES:
+            if arg.startswith(short):        # `-R x/y` and `-Rx/y` alike
+                raise Refused(f"{short} is refused: the repository is pinned to {REPO}")
     for allowed in ALLOWED:
         if tuple(args[: len(allowed)]) == allowed:
             return
@@ -194,12 +203,22 @@ def self_test() -> int:
         except Refused as exc:
             check(f"{label} names no value", "abc" not in str(exc))
 
-    for args in (["pr", "create"], ["pr", "list"], ["api", "user"]):
+    for args in (["pr", "create"], ["pr", "list"], ["pr", "view", "76"]):
         try:
             check_arguments(args)
         except Refused:
             failures.append(f"{args} should be allowed")
-    for args in (["pr", "merge"], ["repo", "delete"], ["pr", "create", "--repo", "x/y"], []):
+    for args in (
+        ["pr", "merge"],
+        ["repo", "delete"],
+        ["api", "user"],                      # `gh api` is no longer reachable at all
+        ["pr", "create", "--repo", "x/y"],
+        ["pr", "create", "--repo=x/y"],       # value attached by `=`
+        ["pr", "create", "-R", "x/y"],
+        ["pr", "create", "-Rx/y"],            # short flag with attached value
+        ["pr", "create", "--delete-branch"],
+        [],
+    ):
         try:
             check_arguments(args)
             failures.append(f"{args} should be refused")
@@ -216,11 +235,13 @@ def main(argv: Sequence[str]) -> int:
     args = list(argv[1:])
     if args == ["--self-test"]:
         return self_test()
+    # `--check` has its own path rather than being spelled as `api user`: `gh api` takes
+    # -X/--method, --input and --field, so allow-listing `api user` for the sake of this
+    # one call would hand every caller an arbitrary-request primitive against the API.
     check_only = args == ["--check"]
-    if check_only:
-        args = ["api", "user", "--jq", ".login"]
     try:
-        check_arguments(args)
+        if not check_only:
+            check_arguments(args)
         env = child_environment(os.environ, read_token(token_file(os.environ)))
         verify_login(env)
     except Refused as exc:
