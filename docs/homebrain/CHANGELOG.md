@@ -3,6 +3,44 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-13 — Plex personal libraries repointed to `media2`; Jellyfin gets Home Videos and Family Photos (NAS-only)
+
+> Plex's **Video Recordings** and **Photos** libraries had stopped playing because their files had been moved
+> from Volume 1 to `media2` on Volume 2 and Plex still pointed at the old folders. Both now point at
+> `media2`, and Jellyfin has the same two libraries. Nothing was moved, renamed or deleted; both apps read
+> `media2` read-only. Rollback: restore each Plex library's folder from the saved section list, and delete
+> the two Jellyfin libraries (the files are untouched either way).
+
+- **Cause, verified through the Plex API (read-only):**
+  - Video Recordings pointed at `/volume1/Video-Recordings`; Plex reported all 10 files missing.
+  - Photos pointed at `/volume1/Photos`; a random sample of 25 photos was all missing, and the folder holds
+    only DSM's `@eaDir`.
+  - The 10 videos total 86.7 GB, the same as the "Other Videos" set `INF-16` found in `media2`.
+- **Owner DSM step:** `PlexMediaServer` and `sc-jellyfin` were given **Read only** on `media2`. Before that,
+  neither app could see inside it.
+- **Plex (live, 1.43.5):** library 4 *Video Recordings* → `/volume2/media2/Video-Recordings`; library 3
+  *Photos* → `/volume2/media2/Photos`. Names, types, agents (`tv.plex.agents.none`) and scanners unchanged.
+  - Plex sees all 10 videos in the new folder. Four were matched to the new path straight away. The other
+    six wait for a rescan that is queued behind the Photos scan.
+  - Changing the folder started a full Photos scan by itself. It runs one album at a time and is slow on
+    this NAS, measured in hours, while Plex keeps answering in about 0.5 s.
+- **Jellyfin (12.4.0):** two libraries of type *Home Videos and Photos* (`homevideos`):
+  - **Home Videos** → `/volume2/media2/Video-Recordings`. Scanned once: 10 videos indexed, and a 20-second
+    stream decoded cleanly (600 frames, no errors).
+  - **Family Photos** → `/volume2/media2/Photos`. Not scanned yet; the nightly 00:00 scan picks it up, so it
+    does not compete with the Plex photo scan.
+  - Settings for both: no internet metadata or images; no metadata, subtitles, lyrics or trickplay written
+    beside the media; chapter-image, trickplay and LUFS extraction off; no folder watching; no automatic
+    refresh. Every user with access to all libraries sees them, the `family` profile included.
+- **Found, not changed:** Movies and TV Shows report real-time folder monitoring **on**, although the
+  2026-12-09 entry records it as off.
+- **Tooling:** the media-arr tool can read Plex (PR #81). The token lives in the credentials file as
+  `plex=`, and the tool blanks token values in what it prints.
+- **Unrelated finding, same session:** *Solaris* (1972) froze on the Android TV around 20–23 minutes in.
+  The file decodes cleanly through that stretch and the NAS served it at 24–46× real time, so the cause is
+  on the TV side: the Jellyfin Android TV app 0.20.2 or the TV's decoder. The same app also crashed once
+  on a remote key press, a focus-navigation bug.
+
 ## 2026-12-13 — Radio: natural-language station lookup deployed (MR-09); naming a station exactly now asks (MR-10)
 
 > **Deployed and live.** `radio.py` (changed) plus new `spoken.py` and `ranking.py`, with three new
