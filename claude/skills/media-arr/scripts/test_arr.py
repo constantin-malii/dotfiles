@@ -1,5 +1,5 @@
 """Stub test for arr.py `movies` filter + UTF-8 output. Replaces arr.get with fake data (no network)."""
-import io, sys, contextlib
+import io, json, sys, contextlib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arr
 
@@ -60,12 +60,32 @@ real.urllib.request.urlopen = _fake_urlopen
 res = real.get("plex", "library/sections")
 url, hdr = seen[-1]
 checks.append(("plex get -> :32400/library/sections with X-Plex-Token + JSON Accept",
-               url == "http://192.168.1.83:32400/library/sections" and hdr.get("x-plex-token") == "PLEXTOK"
+               url == f"http://{real.HOST}:32400/library/sections" and hdr.get("x-plex-token") == "PLEXTOK"
                and hdr.get("accept") == "application/json" and "x-api-key" not in hdr
                and "PLEXTOK" not in url and res == {"MediaContainer": {"size": 0}}))
 real.get("radarr", "system/status")
 url, hdr = seen[-1]
 checks.append(("radarr still uses X-Api-Key only", hdr.get("x-api-key") == "RADKEY" and "x-plex-token" not in hdr))
+
+real.send("plex", "PUT", "library/sections/4", {"x": 1})
+url, hdr = seen[-1]
+checks.append(("plex send -> token + JSON Accept + Content-Type, no X-Api-Key",
+               hdr.get("x-plex-token") == "PLEXTOK" and hdr.get("content-type") == "application/json"
+               and hdr.get("accept") == "application/json" and "x-api-key" not in hdr and "PLEXTOK" not in url))
+
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    real.cmd_status("plex")
+url, _ = seen[-1]
+checks.append(("status plex -> /identity, no *arr endpoints, no error line",
+               url.endswith(":32400/identity") and buf.getvalue().startswith("plex ") and "HTTP" not in buf.getvalue()))
+
+r = real.redact({"MediaContainer": {"Setting": [{"id": "PlexOnlineToken", "value": "SECRET", "default": "D"},
+                                                {"id": "FriendlyName", "value": "nas"}],
+                                    "authToken": "SECRET2", "accessToken": None, "title": "x"}})
+s = json.dumps(r)
+checks.append(("redact blanks token settings and *Token fields, keeps the rest",
+               "SECRET" not in s and '"nas"' in s and '"title": "x"' in s and "PlexOnlineToken" in s))
 
 for name, ok in checks:
     print(("PASS " if ok else "FAIL ") + name)

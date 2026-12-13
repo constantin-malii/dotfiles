@@ -29,12 +29,6 @@ APPS = {  # SynoCommunity packages on the Synology; Radarr is NOT on its default
     "sabnzbd": {"port": 8080, "api": "/api"},
     "plex": {"port": 32400, "api": ""},  # authenticates with X-Plex-Token, not X-Api-Key; JSON only on request
 }
-
-
-def auth_headers(app):
-    if app == "plex":
-        return {"X-Plex-Token": key(app), "Accept": "application/json"}
-    return {"X-Api-Key": key(app)}
 TIMEOUT = int(os.environ.get("MEDIA_ARR_TIMEOUT", "180"))  # NAS gets slow under download/unpack load
 
 
@@ -65,6 +59,24 @@ def key(app):
             raw = open(p, encoding="utf-8-sig").read().strip()
             return raw.split(":", 1)[1].strip() if raw.lower().startswith("key:") else raw
     sys.exit(f"no API key for {app}: add `{app}=<key>` to {cred} (see SKILL.md 'Keys')")
+
+
+def auth_headers(app):
+    if app == "plex":
+        return {"X-Plex-Token": key(app), "Accept": "application/json"}
+    return {"X-Api-Key": key(app)}
+
+
+def redact(obj):
+    """Blank token values in a response before it is printed or saved. Plex hands its own token back,
+    e.g. `:/prefs` returns a Setting with id PlexOnlineToken, and other payloads carry `*Token` fields."""
+    if isinstance(obj, list):
+        return [redact(x) for x in obj]
+    if not isinstance(obj, dict):
+        return obj
+    named_token = "token" in str(obj.get("id", "")).lower()
+    return {k: "<redacted>" if ("token" in k.lower() and isinstance(v, str))
+            or (named_token and k in ("value", "default")) else redact(v) for k, v in obj.items()}
 
 
 def base(app):
@@ -107,6 +119,10 @@ def send(app, method, endpoint, body):
 def cmd_status(which="all"):
     for app in (APPS if which == "all" else [which]):
         try:
+            if app == "plex":  # no /system/status or /health on Plex; /identity answers with the version
+                mc = get(app, "identity")["MediaContainer"]
+                out(f"plex {mc.get('version')} (http://{HOST}:{APPS['plex']['port']}) claimed={mc.get('claimed')}")
+                continue
             if app == "sabnzbd":
                 q = get(app, mode="queue")["queue"]
                 out(f"sabnzbd {get(app, mode='version').get('version')} | {q['status']} {q.get('speed')}B/s jobs={q.get('noofslots')} paused={q.get('paused')}")
@@ -234,7 +250,7 @@ def main(argv):
             rest = rest[:i] + rest[i + 2:]
         params = dict(a.split("=", 1) for a in rest)
         res = get(argv[2], "" if argv[2] == "sabnzbd" else argv[3], **({**params, "mode": argv[3]} if argv[2] == "sabnzbd" else params))
-        text = json.dumps(res, indent=1, ensure_ascii=False)
+        text = json.dumps(redact(res), indent=1, ensure_ascii=False)
         if dest:  # large payloads (e.g. the whole movie list) belong in a file, not the terminal
             open(dest, "w", encoding="utf-8").write(text)
             out(f"wrote {len(text)} chars to {dest}")
@@ -250,7 +266,7 @@ def main(argv):
         body = None
         if len(args) > 3:
             body = json.load(open(args[3][1:], encoding="utf-8")) if args[3].startswith("@") else json.loads(args[3])
-        out(json.dumps(send(app, method, endpoint, body), indent=1)[:20000])
+        out(json.dumps(redact(send(app, method, endpoint, body)), indent=1)[:20000])
     elif c == "poll":
         cmd_poll(argv[2], argv[3] if len(argv) > 3 else 60)
     else:
