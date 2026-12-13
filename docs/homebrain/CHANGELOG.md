@@ -3,6 +3,24 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-13 — Jellyfin real-time folder monitoring stays on for Movies and TV Shows (decision, no change)
+
+> The 2026-12-09 entries record real-time folder monitoring as **off** for Movies and TV Shows. It is
+> actually **on** for both. It is not known what switched it back on. The owner decided to keep it on,
+> so this entry records the setting as it really is. The setting itself was not changed.
+
+- **Why it was turned off on 12-09:** the first full scan fetched metadata for the whole library at once.
+  That stalled Jellyfin's API and made Plex answer in 4–20 s on a 2 GB NAS, so all indexing was moved to
+  the 00:00 nightly scan.
+- **Why it can stay on now:** the whole-library processing is finished. Monitoring only processes the new
+  file in a watched folder, so each new download costs one title's lookup, not a scan. Its standing cost
+  is the folder watches themselves, about 665 movie and series folders.
+- **Effect:** new downloads appear within minutes instead of after the nightly scan. If the NAS's watch
+  limit is too low, some folders are not watched; their new files still arrive with the 00:00 scan.
+- **If Plex lags right after downloads finish,** turn monitoring off first: Dashboard → Libraries →
+  Movies / TV Shows → *Enable real-time monitoring*.
+- **Not affected:** Home Videos and Family Photos keep monitoring off (2026-12-13 entry below).
+
 ## 2026-12-13 — Plex personal libraries repointed to `media2`; Jellyfin gets Home Videos and Family Photos (NAS-only)
 
 > Plex's **Video Recordings** and **Photos** libraries had stopped playing because their files had been moved
