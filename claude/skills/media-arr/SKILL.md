@@ -21,13 +21,15 @@ Generic *arr API knowledge is fine; what goes wrong is this setup's non-defaults
 Library `/volume1/media/{movies,tvshows,music}`; downloads `/volume1/sabnzbd-downloads/complete/{movies,tvshows,music}`.
 
 ## Keys
-`~/.config/media-arr/credentials` (chmod 600), one `app=KEY` line each (`radarr`, `sonarr`, `lidarr`, `sabnzbd`).
-Missing → ask the user for it (Settings → General → Security → API Key; SABnzbd needs the full API Key, not the NZB
-key). Never read keys out of an app's web page, never print them, never put them on a command line.
+`~/.config/media-arr/credentials` (chmod 600), one `app=KEY` line each (`radarr`, `sonarr`, `lidarr`, `sabnzbd`,
+`plex`). Missing → ask the user for it (Settings → General → Security → API Key; SABnzbd needs the full API Key, not
+the NZB key; Plex: the user adds `plex=<X-Plex-Token>` themselves). Never read keys out of an app's web page, never
+print them, never put them on a command line. `get`/`send` output blanks `*Token` fields, because Plex returns its own
+token in some responses (`:/prefs`); still don't dump Plex settings without a reason.
 
 ## Tool
 `python -u scripts/arr.py --help` — `status`, `queue <app>`, `check-paths`, `movies --genre G --min-imdb X --have`,
-`get … [--out FILE]`, `poll`, and `send … --confirm` (the only write path). Always `-u`; start `poll <app>` beside any
+`get … [--out FILE]` (Plex too: `get plex library/sections`), `poll`, and `send … --confirm` (the only write path). Always `-u`; start `poll <app>` beside any
 wait over ~2 min. Pass `send` bodies as `@file.json` — PowerShell mangles inline JSON quotes. After editing `arr.py`,
 run `python scripts/test_arr.py` (offline stub test).
 

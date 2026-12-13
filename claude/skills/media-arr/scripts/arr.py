@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""arr.py - small client for the home NAS media stack (Radarr, Sonarr, Lidarr, SABnzbd).
+"""arr.py - small client for the home NAS media stack (Radarr, Sonarr, Lidarr, SABnzbd, Plex).
 
 Read-only by default. The only write path is `send`, which requires --confirm.
 Keys are never printed. Output is unbuffered so background runs show progress live.
@@ -13,7 +13,10 @@ Usage (run with `python -u scripts/arr.py ...`):
   arr.py send    <app> <METHOD> <endpoint> <json|@file> --confirm   raw write (POST/PUT/DELETE)
   arr.py poll    <app> [minutes]           one status line per minute: running commands, queue size, SAB speed
 
-Keys: ~/.config/media-arr/credentials  (lines `radarr=KEY`, `sonarr=KEY`, `lidarr=KEY`, `sabnzbd=KEY`; chmod 600),
+  Plex goes through `get`/`send`/`status` only, e.g. `get plex library/sections` (the rest are *arr-specific).
+
+Keys: ~/.config/media-arr/credentials  (lines `radarr=KEY`, `sonarr=KEY`, `lidarr=KEY`, `sabnzbd=KEY`,
+      `plex=TOKEN`; chmod 600),
       or env MEDIA_ARR_<APP>_KEY, or MEDIA_ARR_KEYDIR=<dir> holding `.<app>_auth` files (`key:<value>`).
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
@@ -24,6 +27,7 @@ APPS = {  # SynoCommunity packages on the Synology; Radarr is NOT on its default
     "sonarr": {"port": 8989, "api": "/api/v3"},
     "lidarr": {"port": 8686, "api": "/api/v1"},
     "sabnzbd": {"port": 8080, "api": "/api"},
+    "plex": {"port": 32400, "api": ""},  # authenticates with X-Plex-Token, not X-Api-Key; JSON only on request
 }
 TIMEOUT = int(os.environ.get("MEDIA_ARR_TIMEOUT", "180"))  # NAS gets slow under download/unpack load
 
@@ -57,6 +61,24 @@ def key(app):
     sys.exit(f"no API key for {app}: add `{app}=<key>` to {cred} (see SKILL.md 'Keys')")
 
 
+def auth_headers(app):
+    if app == "plex":
+        return {"X-Plex-Token": key(app), "Accept": "application/json"}
+    return {"X-Api-Key": key(app)}
+
+
+def redact(obj):
+    """Blank token values in a response before it is printed or saved. Plex hands its own token back,
+    e.g. `:/prefs` returns a Setting with id PlexOnlineToken, and other payloads carry `*Token` fields."""
+    if isinstance(obj, list):
+        return [redact(x) for x in obj]
+    if not isinstance(obj, dict):
+        return obj
+    named_token = "token" in str(obj.get("id", "")).lower()
+    return {k: "<redacted>" if ("token" in k.lower() and isinstance(v, str))
+            or (named_token and k in ("value", "default")) else redact(v) for k, v in obj.items()}
+
+
 def base(app):
     a = APPS[app]
     return f"http://{HOST}:{a['port']}{a['api']}"
@@ -69,7 +91,7 @@ def get(app, endpoint="", **params):
         headers = {}
     else:
         url = f"{base(app)}/{endpoint}" + (("?" + urllib.parse.urlencode(params)) if params else "")
-        headers = {"X-Api-Key": key(app)}
+        headers = auth_headers(app)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as r:
             body = r.read().decode("utf-8", "replace")
@@ -85,7 +107,7 @@ def get(app, endpoint="", **params):
 def send(app, method, endpoint, body):
     req = urllib.request.Request(f"{base(app)}/{endpoint}", method=method,
                                  data=None if body is None else json.dumps(body).encode(),
-                                 headers={"X-Api-Key": key(app), "Content-Type": "application/json"})
+                                 headers={**auth_headers(app), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             txt = r.read().decode()
@@ -97,6 +119,10 @@ def send(app, method, endpoint, body):
 def cmd_status(which="all"):
     for app in (APPS if which == "all" else [which]):
         try:
+            if app == "plex":  # no /system/status or /health on Plex; /identity answers with the version
+                mc = get(app, "identity")["MediaContainer"]
+                out(f"plex {mc.get('version')} (http://{HOST}:{APPS['plex']['port']}) claimed={mc.get('claimed')}")
+                continue
             if app == "sabnzbd":
                 q = get(app, mode="queue")["queue"]
                 out(f"sabnzbd {get(app, mode='version').get('version')} | {q['status']} {q.get('speed')}B/s jobs={q.get('noofslots')} paused={q.get('paused')}")
@@ -224,7 +250,7 @@ def main(argv):
             rest = rest[:i] + rest[i + 2:]
         params = dict(a.split("=", 1) for a in rest)
         res = get(argv[2], "" if argv[2] == "sabnzbd" else argv[3], **({**params, "mode": argv[3]} if argv[2] == "sabnzbd" else params))
-        text = json.dumps(res, indent=1, ensure_ascii=False)
+        text = json.dumps(redact(res), indent=1, ensure_ascii=False)
         if dest:  # large payloads (e.g. the whole movie list) belong in a file, not the terminal
             open(dest, "w", encoding="utf-8").write(text)
             out(f"wrote {len(text)} chars to {dest}")
@@ -240,7 +266,7 @@ def main(argv):
         body = None
         if len(args) > 3:
             body = json.load(open(args[3][1:], encoding="utf-8")) if args[3].startswith("@") else json.loads(args[3])
-        out(json.dumps(send(app, method, endpoint, body), indent=1)[:20000])
+        out(json.dumps(redact(send(app, method, endpoint, body)), indent=1)[:20000])
     elif c == "poll":
         cmd_poll(argv[2], argv[3] if len(argv) > 3 else 60)
     else:
