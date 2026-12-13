@@ -69,6 +69,7 @@ which does have write.
 python ~/.claude/scripts/gh-dotfiles.py --check                 # confirm the token and account
 python ~/.claude/scripts/gh-dotfiles.py pr create --base main \
     --head <branch> --title "..." --body-file <path>
+python ~/.claude/scripts/gh-dotfiles.py pr edit <number> --body-file <path>
 python ~/.claude/scripts/gh-dotfiles.py --self-test             # offline; no token needed
 ```
 
@@ -76,7 +77,9 @@ The wrapper reads a fine-grained token from `~/.github-personal/.credentials-dot
 (property `api_token`; override with `DOTFILES_GH_TOKEN_FILE`), scrubs every `GH_*`/`GITHUB_*`
 variable from the child environment so the work credentials cannot leak in, pins `GH_REPO`,
 verifies the login is `constantin-malii` before every call, and allows only a short list of
-subcommands. **The token is Metadata read + Contents read + Pull requests write — deliberately no
+subcommands — read operations plus `pr create` and `pr edit`. `pr edit` is there because a PR
+description goes stale as review changes the branch beneath it, and the next reviewer reads it as
+the truth; `pr merge` and `pr close` remain refused. **The token is Metadata read + Contents read + Pull requests write — deliberately no
 Contents write**, so it cannot push, delete branches or merge. Widening it widens every call.
 
 ⚠️ The token file is separate from `~/.github-personal/.credentials` (the clsk token, scoped to a
