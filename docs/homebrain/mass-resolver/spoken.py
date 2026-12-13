@@ -143,9 +143,15 @@ def strip_article(q):
 
 
 def normalize(q):
-    """Best single deterministic repair of a spoken query."""
-    toks = _fuse_initials(_tokens(strip_article(q)))
-    return " ".join(_fuse_numbers(toks)).strip()
+    """Best single deterministic repair of a spoken query.
+
+    ⚠️ ORDER IS LOAD-BEARING: initials fuse BEFORE the article is stripped. "A B C Jazz" is spelled
+    out by Whisper as "a b c jazz", and stripping first ate the station's own first letter, leaving
+    "bc jazz" -- which then scored as an anchored match against a real "BC Jazz" and would have
+    played it. Fusing first gives "abc jazz", which has no leading article at all.
+    """
+    fused = " ".join(_fuse_initials(_tokens(q)))
+    return " ".join(_fuse_numbers(_tokens(strip_article(fused)))).strip()
 
 
 def variants(q):

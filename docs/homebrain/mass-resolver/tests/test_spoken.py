@@ -86,6 +86,22 @@ class InitialsTest(unittest.TestCase):
     def test_two_separate_single_letters_do_not_fuse_across_a_word(self):
         self.assertEqual(spoken.normalize("x radio y"), "x radio y")
 
+    def test_a_spelled_out_initial_is_not_eaten_as_an_article(self):
+        # Whisper spells "ABC Jazz" as "a b c jazz". Stripping the article BEFORE fusing initials
+        # removed the station's own first letter, leaving "bc jazz" -- which then scored as an
+        # anchored match against a real "BC Jazz" and would have played the wrong station.
+        self.assertEqual(spoken.normalize("a b c jazz"), "abc jazz")
+        self.assertEqual(spoken.normalize("a m radio"), "am radio")
+        self.assertEqual(spoken.normalize("a n c radio"), "anc radio")
+
+    def test_a_real_leading_article_is_still_stripped_after_fusing(self):
+        self.assertEqual(spoken.normalize("the christmas radio"), "christmas radio")
+        self.assertEqual(spoken.normalize("an f m station"), "fm station")
+
+    def test_short_single_letter_call_signs_survive_untouched(self):
+        for q in ("q 107", "k love", "z 100", "b 98.5", "la z radio", "m 2 o"):
+            self.assertEqual(spoken.normalize(q), q)
+
 
 class ArticleTest(unittest.TestCase):
     def test_real_log_leading_the_is_stripped(self):
