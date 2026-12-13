@@ -1,4 +1,5 @@
-"""Stub test for arr.py `movies` filter + UTF-8 output. Replaces arr.get with fake data (no network)."""
+"""Offline stub tests for arr.py (no network): the `movies` filter and UTF-8 output with a faked get(), then the
+real get()/send()/status against a faked urlopen for Plex auth headers, and token redaction."""
 import io, json, sys, contextlib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arr
@@ -51,6 +52,8 @@ class _Resp(io.BytesIO):
 
 def _fake_urlopen(req, timeout=None):
     seen.append((req.full_url, {k.lower(): v for k, v in req.header_items()}))
+    if req.full_url.endswith("/identity"):
+        return _Resp(b'{"MediaContainer": {"version": "1.2.3-test", "claimed": true}}')
     return _Resp(b'{"MediaContainer": {"size": 0}}')
 
 
@@ -73,12 +76,16 @@ checks.append(("plex send -> token + JSON Accept + Content-Type, no X-Api-Key",
                hdr.get("x-plex-token") == "PLEXTOK" and hdr.get("content-type") == "application/json"
                and hdr.get("accept") == "application/json" and "x-api-key" not in hdr and "PLEXTOK" not in url))
 
-buf = io.StringIO()
-with contextlib.redirect_stdout(buf):
-    real.cmd_status("plex")
-url, _ = seen[-1]
-checks.append(("status plex -> /identity, no *arr endpoints, no error line",
-               url.endswith(":32400/identity") and buf.getvalue().startswith("plex ") and "HTTP" not in buf.getvalue()))
+buf, n = io.StringIO(), len(seen)
+try:
+    with contextlib.redirect_stdout(buf):
+        real.cmd_status("plex")
+    calls, o = [u for u, _ in seen[n:]], buf.getvalue()
+    ok = (len(calls) == 1 and calls[0].endswith(":32400/identity") and o.startswith("plex 1.2.3-test")
+          and "claimed=True" in o and "HTTP" not in o)
+except Exception:
+    ok = False
+checks.append(("status plex -> only /identity, prints version + claimed", ok))
 
 r = real.redact({"MediaContainer": {"Setting": [{"id": "PlexOnlineToken", "value": "SECRET", "default": "D"},
                                                 {"id": "FriendlyName", "value": "nas"}],

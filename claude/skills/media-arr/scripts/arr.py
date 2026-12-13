@@ -13,7 +13,7 @@ Usage (run with `python -u scripts/arr.py ...`):
   arr.py send    <app> <METHOD> <endpoint> <json|@file> --confirm   raw write (POST/PUT/DELETE)
   arr.py poll    <app> [minutes]           one status line per minute: running commands, queue size, SAB speed
 
-  Plex goes through `get`/`send` only, e.g. `get plex library/sections` (the other commands are *arr-specific).
+  Plex goes through `get`/`send`/`status` only, e.g. `get plex library/sections` (the rest are *arr-specific).
 
 Keys: ~/.config/media-arr/credentials  (lines `radarr=KEY`, `sonarr=KEY`, `lidarr=KEY`, `sabnzbd=KEY`,
       `plex=TOKEN`; chmod 600),
