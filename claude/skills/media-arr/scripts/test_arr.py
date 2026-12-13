@@ -37,6 +37,36 @@ try:
     checks.append(("unknown option rejected", False))
 except SystemExit as e:
     checks.append(("unknown option rejected", "unknown option" in str(e)))
+
+# Plex: token header + JSON Accept, never X-Api-Key, and never the token in the URL
+os.environ["MEDIA_ARR_PLEX_KEY"] = "PLEXTOK"
+os.environ["MEDIA_ARR_RADARR_KEY"] = "RADKEY"
+seen = []
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+def _fake_urlopen(req, timeout=None):
+    seen.append((req.full_url, {k.lower(): v for k, v in req.header_items()}))
+    return _Resp(b'{"MediaContainer": {"size": 0}}')
+
+
+import importlib
+real = importlib.reload(arr)  # restore the real get(); the movies stub above is no longer needed
+real.urllib.request.urlopen = _fake_urlopen
+res = real.get("plex", "library/sections")
+url, hdr = seen[-1]
+checks.append(("plex get -> :32400/library/sections with X-Plex-Token + JSON Accept",
+               url == "http://192.168.1.83:32400/library/sections" and hdr.get("x-plex-token") == "PLEXTOK"
+               and hdr.get("accept") == "application/json" and "x-api-key" not in hdr
+               and "PLEXTOK" not in url and res == {"MediaContainer": {"size": 0}}))
+real.get("radarr", "system/status")
+url, hdr = seen[-1]
+checks.append(("radarr still uses X-Api-Key only", hdr.get("x-api-key") == "RADKEY" and "x-plex-token" not in hdr))
+
 for name, ok in checks:
     print(("PASS " if ok else "FAIL ") + name)
 sys.exit(0 if all(ok for _, ok in checks) else 1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""arr.py - small client for the home NAS media stack (Radarr, Sonarr, Lidarr, SABnzbd).
+"""arr.py - small client for the home NAS media stack (Radarr, Sonarr, Lidarr, SABnzbd, Plex).
 
 Read-only by default. The only write path is `send`, which requires --confirm.
 Keys are never printed. Output is unbuffered so background runs show progress live.
@@ -13,7 +13,10 @@ Usage (run with `python -u scripts/arr.py ...`):
   arr.py send    <app> <METHOD> <endpoint> <json|@file> --confirm   raw write (POST/PUT/DELETE)
   arr.py poll    <app> [minutes]           one status line per minute: running commands, queue size, SAB speed
 
-Keys: ~/.config/media-arr/credentials  (lines `radarr=KEY`, `sonarr=KEY`, `lidarr=KEY`, `sabnzbd=KEY`; chmod 600),
+  Plex goes through `get`/`send` only, e.g. `get plex library/sections` (the other commands are *arr-specific).
+
+Keys: ~/.config/media-arr/credentials  (lines `radarr=KEY`, `sonarr=KEY`, `lidarr=KEY`, `sabnzbd=KEY`,
+      `plex=TOKEN`; chmod 600),
       or env MEDIA_ARR_<APP>_KEY, or MEDIA_ARR_KEYDIR=<dir> holding `.<app>_auth` files (`key:<value>`).
 """
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
@@ -24,7 +27,14 @@ APPS = {  # SynoCommunity packages on the Synology; Radarr is NOT on its default
     "sonarr": {"port": 8989, "api": "/api/v3"},
     "lidarr": {"port": 8686, "api": "/api/v1"},
     "sabnzbd": {"port": 8080, "api": "/api"},
+    "plex": {"port": 32400, "api": ""},  # authenticates with X-Plex-Token, not X-Api-Key; JSON only on request
 }
+
+
+def auth_headers(app):
+    if app == "plex":
+        return {"X-Plex-Token": key(app), "Accept": "application/json"}
+    return {"X-Api-Key": key(app)}
 TIMEOUT = int(os.environ.get("MEDIA_ARR_TIMEOUT", "180"))  # NAS gets slow under download/unpack load
 
 
@@ -69,7 +79,7 @@ def get(app, endpoint="", **params):
         headers = {}
     else:
         url = f"{base(app)}/{endpoint}" + (("?" + urllib.parse.urlencode(params)) if params else "")
-        headers = {"X-Api-Key": key(app)}
+        headers = auth_headers(app)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT) as r:
             body = r.read().decode("utf-8", "replace")
@@ -85,7 +95,7 @@ def get(app, endpoint="", **params):
 def send(app, method, endpoint, body):
     req = urllib.request.Request(f"{base(app)}/{endpoint}", method=method,
                                  data=None if body is None else json.dumps(body).encode(),
-                                 headers={"X-Api-Key": key(app), "Content-Type": "application/json"})
+                                 headers={**auth_headers(app), "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             txt = r.read().decode()
