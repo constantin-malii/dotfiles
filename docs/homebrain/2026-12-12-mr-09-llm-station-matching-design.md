@@ -1,6 +1,6 @@
 # MR-09 — Natural-language station lookup: search first, act only when sure
 
-**Status:** resolver work **built and tested, not deployed**. The `find_radio` tool is **design only**
+**Status:** resolver work **deployed and verified live 2026-12-13** (CHANGELOG). The `find_radio` tool is **design only**
 and touches the exposed tool surface — it needs explicit owner approval before any HA edit.
 
 **Date:** 2026-12-12 · **Revised 2026-12-12 after review** · Related: MR-08d, MR-08g, MR-06,
@@ -235,6 +235,41 @@ Kept for the record. **Not recommended.**
 identical wiring — a config change, not a design change. Note `conversation.openai_conversation_2`
 (gpt-4o) has **no tools**, so it never reaches `play_radio` and is irrelevant here.
 
+## 6a. Observed after deploy — MR-10, the exactness asymmetry
+
+Deployed 2026-12-13 (CHANGELOG). The live `dry_run` sweep confirmed both original failures fixed,
+and surfaced one result that is **backwards**:
+
+| Spoken | Outcome |
+|---|---|
+| `C H F M` | **plays** `CHFM-FM "Star 95.9" Calgary, AB` |
+| `star ninety-five point nine` | **plays** the same station |
+| `Star 95.9` — *the station's own name* | **asks** *"I found … Did you want that one?"* |
+
+**Cause.** `chfm` has a curated alias, which earns `_curated` and plays. A plain RadioBrowser hit
+earns a play only on an **anchored** match (`match_rank` 0 or 1). `Star 95.9` sits mid-name in
+`CHFM-FM "Star 95.9" Calgary, AB`, so it scores 2 and the gate asks. Saying the name wrong plays;
+saying it right asks.
+
+This is **safe, not broken** — it is the honest consequence of removing the "only one candidate, so
+play it" loophole, which was defect #2 of six. But it is a usability regression introduced by this
+change, so it belongs here rather than in a bug tracker.
+
+**Proposed fix (MR-10).** Let an **unambiguous word-boundary match** earn a play, reusing
+`_matched_as_words()` — which already distinguishes the two cases that matter:
+
+- `star 95.9` in `CHFM-FM "Star 95.9" Calgary, AB` → word boundary → would play;
+- `chfm` in `Touch FM` → only after `compact()` deletes the space → still withheld.
+
+⚠️ **This loosens the gate**, and loosening the gate is precisely what produced six wrong-station
+defects in this change — four of them found by review *after* I believed the area was closed. MR-10
+must not be self-reviewed: it needs an independent pass, and a test proving every one of the six
+original defects stays fixed under the looser rule.
+
+**Also observed, not a defect.** One-word queries resolve bluntly but defensibly: `star` plays
+`StarStream Radio - The Vinyl Vibe`, `hit` plays `Hit FM (UKraine) - 128kb/s`. Both are rank-1
+prefix matches, which the gate accepts by design.
+
 ## 7. Unresolved, and blocking
 
 **"Play chfm" produced no tool call at all.** resolver.log for 2026-12-12 shows a complete voice turn
@@ -250,15 +285,15 @@ phrases are tried.
 
 | Gate | Check | State |
 |---|---|---|
-| G1 | Resolver suite green, including the 17 favourites and their `say_as` handles | ✅ 1111 tests; live-config sweep green for 17 aliases, 17 favourites, 17 handles |
-| G2 | Mutation-check every new module; no test that passes against its own bug | ✅ 16 seeded defects caught (3 initially missed; tests added) |
-| G2a | Independent review of the change before deploy | ✅ ran; found 3 criticals, all fixed and covered |
-| G3 | Deploy backup under `~/mass-resolver/.bak/<ts>/`, and `py_compile` on host Python 3.5.2 | ⬜ |
-| G4 | Live `dry_run` for: Star 95.9, CHFM, christmas radio, russian songs, jazz, Costa Mix | ⬜ |
-| G5 | Live `dry_run` proving the gate withholds: a `chfm`-shaped request must ask, not play | ⬜ |
-| G6 | Hallucination probe — a station that does not exist must produce an honest miss | ⬜ |
-| G7 | Owner approval before `find_radio` or any `play_radio.json` edit | ⬜ |
-| G8 | Retire the four `chfm` aliases once normalisation is live; they are redundant and are the remaining hijack surface | ⬜ |
+| G1 | Resolver suite green, including the 17 favourites and their `say_as` handles | ✅ 1124 tests local; **1009 on the host**, Python 3.5.2; live-config sweep green for 17 aliases, 17 favourites, 17 handles |
+| G2 | Mutation-check every new module; no test that passes against its own bug | ✅ seeded defects all caught — several only after the tests were corrected, see §4 |
+| G2a | Independent review of the change before deploy | ✅ two passes; **six** defects found, all fixed and covered |
+| G3 | Deploy backup under `~/mass-resolver/.bak/<ts>/`, and `py_compile` on host Python 3.5.2 | ✅ `.bak/20261213T010619Z/` (21 modules, 25 tests); `py_compile` clean; 6 files sha256-identical to repo |
+| G4 | Live `dry_run` for the known cases | ✅ `C H F M` and `star ninety-five point nine` both now play CHFM-FM; `christmas radio`, `smooth jazz`, `russian songs` unchanged |
+| G5 | Live `dry_run` proving the gate withholds on a weak match | ✅ `ouch` asks, offering three real stations, rather than playing one |
+| G6 | Hallucination probe — a station that does not exist must produce an honest miss | ✅ `Zyzzyx Quantum Radio` → *"I couldn't find a station for …"*, nothing invented |
+| G7 | Owner approval before `find_radio` or any `play_radio.json` edit | ⬜ not sought; `find_radio` remains unbuilt |
+| G8 | Retire the four `chfm` aliases once normalisation is live; they are redundant and are the remaining hijack surface | ⬜ **still live.** Normalisation now handles these forms, so they are dead weight and the last compaction-matched keys in the config |
 
 **Rollback:** restore the previous `~/mass-resolver/` from the backup in G3. The resolver change is
 self-contained; no HA-side edit is involved until G7.

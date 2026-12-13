@@ -3,6 +3,46 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-13 — Radio: natural-language station lookup deployed (MR-09); naming a station exactly now asks (MR-10)
+
+> **Deployed and live.** `radio.py` (changed) plus new `spoken.py` and `ranking.py`, with three new
+> test files, to `~/mass-resolver/`. Backup `~/mass-resolver/.bak/20261213T010619Z/` (21 modules,
+> 25 test files). Resolver restarted by the owner. Rollback: copy the backup back and restart.
+> `favorites.py`, `match.py`, `radiobrowser.py` and `radio.json` were already byte-identical and
+> were not touched.
+
+- **What shipped.** Deterministic repair of the spoken query (`spoken.py`), search across every
+  dimension supplied rather than one, and a confidence gate (`ranking.py`) that asks instead of
+  playing when the match is weak. Design and rationale: `2026-12-12-mr-09-llm-station-matching-design.md`.
+
+- **Verification on the host**, Python 3.5.2: `py_compile` clean, full suite **1009 tests OK**. All
+  six deployed files verified byte-identical to the repo by sha256.
+
+- **Live `dry_run` results** against the restarted resolver — the two failures from 2026-12-12 are
+  fixed:
+
+  | Spoken | Before | After |
+  |---|---|---|
+  | `C H F M` | candidates=0 | plays `CHFM-FM "Star 95.9" Calgary, AB` |
+  | `star ninety-five point nine` | candidates=0 | plays `CHFM-FM "Star 95.9" Calgary, AB` |
+  | `christmas radio`, `smooth jazz`, `russian songs` | played | still play |
+  | `Zyzzyx Quantum Radio` | — | honest miss, nothing invented |
+  | `ouch` | — | asks, offering three real stations |
+
+- ⚠️ **Known asymmetry, opened as MR-10.** `Star 95.9` — the station's own name — **asks** for
+  confirmation, while the mangled `C H F M` plays. `chfm` has a curated alias; a plain RadioBrowser
+  hit earns a play only on an *anchored* match, and `Star 95.9` sits mid-name in
+  `CHFM-FM "Star 95.9" Calgary, AB`, scoring 2. So saying it wrong plays and saying it right asks.
+  Safe, but backwards. See BACKLOG `MR-10`.
+
+- **Not deployed, unchanged:** no Home Assistant script, exposure or runtime config was touched, and
+  `find_radio` is still unbuilt. The four `chfm` aliases from 2026-12-12 are still live and still
+  redundant now that normalisation handles those forms (MR-09 gate G8).
+
+- **Still unexplained.** "Play chfm" by voice produced *no tool call at all* on 2026-12-12 — the
+  resolver was never asked. Nothing here changes that; the cause remains unproven and needs either
+  Home Assistant's conversation log or a live session tailing `resolver.log`.
+
 ## 2026-12-12 — Radio: STT forms of "Star 95.9" / "CHFM" aliased; the LLM-side fix is still open (MR-09)
 
 > **`radio.json` AND `favorites.py`.** The config went out first and is live
