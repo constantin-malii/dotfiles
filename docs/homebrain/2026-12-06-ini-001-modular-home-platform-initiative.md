@@ -202,6 +202,22 @@ custom application services, AI and home-automation integrations.
   speaker connection, Squeezelite and the NAT-NIC audio path with it. This coupling has to be part of
   the placement decision.
 - Placement must rest on **measured** suitability, dependencies and availability needs.
+- ⭐ **Owner's preferred direction (2026-12-22), not an approved plan:** the NAS for storage only; a
+  separate host for processing and serving (Plex, Jellyfin, possibly the download clients). This
+  answers the "NAS as app host" question in §5.1 in favour of moving apps off it. **Which host is
+  still open**, and nothing is bought or moved. The evidence behind it is in §7.4 (2026-12-19 to
+  2026-12-22).
+  - **The Dell as it is today is not the preferred host for media.** It has 2.8 GB of memory
+    available and an idle CPU, so it would be faster than the NAS. But it would put media work
+    next to HAOS and the ceiling audio (K1), on an end-of-life OS without Docker, with 13 GB free
+    on its SSD, and with no hardware HEVC decode (see above).
+  - **Candidates to weigh:** a small dedicated media PC, kept separate from the HA and audio host;
+    a modernised Dell (after `INF-13` and with K1 resolved); or more memory in the NAS as an interim
+    step. The 4 GB module is the supported maximum per Synology ([Unverified]). The modern
+    low-power Intel PCs (N100/N150 class) are listed with H.264/HEVC/AV1 hardware decode
+    ([Unverified], same check as above).
+  - **Not yet measured:** how much of the NAS load during downloads comes from SABnzbd's repair and
+    unpack versus the media servers. If SABnzbd dominates, moving it gives the larger relief.
 
 ### 5.3 Home-automation layer — candidate: preserve HAOS and its isolation
 
@@ -327,6 +343,16 @@ These findings support further discovery. **They do not authorize an architectur
 - Host↔VM networking on the Dell needed a NAT-NIC workaround, because macvtap isolates the host from
   the guest (`music-assistant-audio-architecture.md`). Host modernization would allow a clean bridge
   (`music-assistant-audio-architecture.md` §15).
+- **Jellyfin on the 2 GB NAS (2026-12-19 to 2026-12-22, [Probe]; detail in `CHANGELOG.md`):**
+  - Memory is the limit. A warm Jellyfin answers home-screen requests in 0.05–0.7 s; the first
+    request after idle takes 1.3–3 s, and clients have timed out on it.
+  - Jellyfin's database size matters on this hardware. With a 106,159-photo library, the
+    first *Continue Watching* request took 20.7 s and nightly scans were cancelled at their limit.
+    With the photo library removed it took 1.3 s, and the scan finished in 37 minutes.
+  - Plex on the same NAS loads and plays fine (owner, 2026-12-22). That Jellyfin's .NET runtime
+    needs more memory than Plex is the likely reason, but it is not measured ([Unverified]).
+  - The Dell (read-only, 2026-12-22): 2.8 GB available, load 0.1 on 8 threads, 13 GB free on the
+    root SSD, Ubuntu 16.04.
 
 ### 7.5 Risks named in the intake (retained)
 
