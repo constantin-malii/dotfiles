@@ -3,6 +3,46 @@
 Operational/administrative changes to the homebrain setup. (Architecture and feature
 design live in the per-topic docs; this log is for discrete operational changes.)
 
+## 2026-12-19 to 2026-12-22 — Jellyfin slowness: database maintenance rescheduled, Family Photos removed (NAS-only)
+
+> The household reported Jellyfin slow to open, slow to start and to resume after a seek, slow with
+> subtitles, and on 12-19 the iPad could not play at all. The logs showed three causes and a fourth
+> likely one. Two changes were made, and *Continue Watching* went from 20.7 s to 1.3 s on a cold
+> request. No media file was touched.
+
+- **Cause 1: *Optimize database* ran every 6 hours, at any time of day.** Its vacuum blocks writes for
+  about 2½ minutes, so starting playback and saving progress failed after a 60 s timeout. Seen at
+  17:40 on 12-17, when a TV playback start failed, and at 05:43 and 11:44 on 12-18.
+  - **Change (owner, in the dashboard, 12-19):** one daily trigger at **02:45**, with a 60-minute limit.
+    That is after the 00:00 scan stops and before the 03:00 Hyper Backup. It ran on schedule on 12-20
+    in about a minute.
+- **Cause 2: styled (ASS) subtitles are burned in on the Android TV app.** On 12-19 turning subtitles
+  on extracted them (31 s), then re-encoded the video at 6.3 Mbps with them painted in; every seek
+  restarts that. The fix is on the client: VLC as the external player, or a plain SRT track.
+- **Cause 3: Family Photos made the database about 50 times bigger.** It held 106,159 photos, against
+  about 2,500 videos. On the cold *Continue Watching* request this was the dominant cost: 20.7 s for
+  the admin account. Nightly scans were cancelled at their 2½-hour limit on 12-17, 12-18 and 12-19,
+  and the photos logged 204 read errors.
+  - **Change (owner-approved, 12-19):** the **Family Photos library was removed from Jellyfin**
+    (`DELETE /Library/VirtualFolders`, without a refresh). The 00:00 scan then dropped the 106,159
+    photo entries. Plex still serves the photos; the files were never writable by Jellyfin.
+  - **Result:** the next nightly scan finished in **37 minutes**. Cold home-screen requests now take
+    1.3–1.7 s, with *Continue Watching* at 1.3 s.
+  - The admin account had already excluded Family Photos and Home Videos from its *Latest* rows.
+  - **Rollback:** recreate the library from the 2026-12-13 entry's settings. It is rescanned from
+    scratch.
+- **Likely cause 4: the NAS's 2 GB of memory.** A warm Jellyfin answers in 0.05–0.7 s. The first
+  request after idle takes 1.3–3 s, and the Fire TV app timed out on one on 12-20. Not confirmed:
+  the DSM memory and swap readings are still to be taken.
+- **The iPad on 12-19 (20:17–20:24):** *Green Book* stayed at 0:00 twice. That was before the photo
+  cleanup ran. The file is a plain MP4 (H.264, AAC, 2.3 Mbps) sent unchanged, so the file was not the
+  problem. Jellyfin's database search timed out at the same moment, and the iPad's connection dropped
+  every few minutes. The same film played on the phone and the Fire TV the next morning, and the
+  iPad played another film on 12-20 without errors.
+- **Not changed:** Home Videos stays (10 items).
+- **Direction:** the owner prefers the NAS for storage only, with media processing on a separate
+  host. It is recorded as a candidate in INI-001 §5.2; nothing is bought or moved.
+
 ## 2026-12-13 — Jellyfin real-time folder monitoring stays on for Movies and TV Shows (decision, no change)
 
 > The 2026-12-09 entries record real-time folder monitoring as **off** for Movies and TV Shows. It is
